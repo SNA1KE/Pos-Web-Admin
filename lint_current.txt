@@ -1,0 +1,316 @@
+﻿
+> pos-web-admin@0.1.0 lint
+> eslint
+
+
+C:\POS\Pos-Web-Admin\scripts\validate-openapi.js
+  1:12  error  A `require()` style import is forbidden  @typescript-eslint/no-require-imports
+  2:14  error  A `require()` style import is forbidden  @typescript-eslint/no-require-imports
+  5:22  error  A `require()` style import is forbidden  @typescript-eslint/no-require-imports
+
+C:\POS\Pos-Web-Admin\src\app\api\commissions\records\route.ts
+   4:1   error  'drizzle-orm/node-postgres' import is restricted from being used by a pattern. Create database clients only inside src/db. Use withSession() from @/db so tenant context is established  no-restricted-imports
+  30:48  error  Unexpected any. Specify a different type                                                                                                                                                 @typescript-eslint/no-explicit-any
+
+C:\POS\Pos-Web-Admin\src\app\api\commissions\rules\route.ts
+   4:1   error  'drizzle-orm/node-postgres' import is restricted from being used by a pattern. Create database clients only inside src/db. Use withSession() from @/db so tenant context is established  no-restricted-imports
+  24:46  error  Unexpected any. Specify a different type                                                                                                                                                 @typescript-eslint/no-explicit-any
+  42:94  error  Unexpected any. Specify a different type                                                                                                                                                 @typescript-eslint/no-explicit-any
+  51:47  error  Unexpected any. Specify a different type                                                                                                                                                 @typescript-eslint/no-explicit-any
+
+C:\POS\Pos-Web-Admin\src\app\api\inventory\transfers\route.ts
+  37:12  warning  'error' is defined but never used         @typescript-eslint/no-unused-vars
+  65:19  error    Unexpected any. Specify a different type  @typescript-eslint/no-explicit-any
+
+C:\POS\Pos-Web-Admin\src\app\api\promotions\route.ts
+  45:12  warning  'error' is defined but never used  @typescript-eslint/no-unused-vars
+  96:12  warning  'error' is defined but never used  @typescript-eslint/no-unused-vars
+
+C:\POS\Pos-Web-Admin\src\app\api\ready\route.ts
+   1:10  warning  'sql' is defined but never used          @typescript-eslint/no-unused-vars
+   2:10  warning  'withSession' is defined but never used  @typescript-eslint/no-unused-vars
+  17:12  warning  'error' is defined but never used        @typescript-eslint/no-unused-vars
+
+C:\POS\Pos-Web-Admin\src\app\api\reports\employee-shift\route.ts
+  5:10  warning  'isUuid' is defined but never used  @typescript-eslint/no-unused-vars
+
+C:\POS\Pos-Web-Admin\src\app\api\reports\payment-tender\route.ts
+  5:10  warning  'isUuid' is defined but never used  @typescript-eslint/no-unused-vars
+
+C:\POS\Pos-Web-Admin\src\app\api\reports\product-inventory\route.ts
+  5:10  warning  'isUuid' is defined but never used  @typescript-eslint/no-unused-vars
+
+C:\POS\Pos-Web-Admin\src\app\api\reports\sales\route.ts
+  5:10  warning  'isUuid' is defined but never used  @typescript-eslint/no-unused-vars
+
+C:\POS\Pos-Web-Admin\src\app\api\sales\return\[id]\route.ts
+  1:21  warning  'jsonOk' is defined but never used   @typescript-eslint/no-unused-vars
+  4:10  warning  'getSale' is defined but never used  @typescript-eslint/no-unused-vars
+
+C:\POS\Pos-Web-Admin\src\app\api\stores\[id]\route.ts
+  36:19  error  Unexpected any. Specify a different type  @typescript-eslint/no-explicit-any
+  77:19  error  Unexpected any. Specify a different type  @typescript-eslint/no-explicit-any
+
+C:\POS\Pos-Web-Admin\src\app\api\stores\route.ts
+  30:12  warning  'error' is defined but never used  @typescript-eslint/no-unused-vars
+  65:12  warning  'error' is defined but never used  @typescript-eslint/no-unused-vars
+
+C:\POS\Pos-Web-Admin\src\app\api\support\auth\login\route.ts
+   4:10  warning  'hashPassword' is defined but never used  @typescript-eslint/no-unused-vars
+  32:40  error    Unexpected any. Specify a different type  @typescript-eslint/no-explicit-any
+
+C:\POS\Pos-Web-Admin\src\app\api\support\sessions\route.ts
+   3:1   error  'drizzle-orm/node-postgres' import is restricted from being used by a pattern. Create database clients only inside src/db. Use withSession() from @/db so tenant context is established  no-restricted-imports
+  33:14  error  Unexpected any. Specify a different type                                                                                                                                                 @typescript-eslint/no-explicit-any
+  44:61  error  Unexpected any. Specify a different type                                                                                                                                                 @typescript-eslint/no-explicit-any
+  50:15  error  Unexpected any. Specify a different type                                                                                                                                                 @typescript-eslint/no-explicit-any
+  80:40  error  Unexpected any. Specify a different type                                                                                                                                                 @typescript-eslint/no-explicit-any
+
+C:\POS\Pos-Web-Admin\src\app\api\support\tenants\[id]\route.ts
+   3:1   error  'drizzle-orm/node-postgres' import is restricted from being used by a pattern. Create database clients only inside src/db. Use withSession() from @/db so tenant context is established  no-restricted-imports
+  29:61  error  Unexpected any. Specify a different type                                                                                                                                                 @typescript-eslint/no-explicit-any
+  34:47  error  Unexpected any. Specify a different type                                                                                                                                                 @typescript-eslint/no-explicit-any
+
+C:\POS\Pos-Web-Admin\src\app\api\support\tenants\route.ts
+   3:1   error  'drizzle-orm/node-postgres' import is restricted from being used by a pattern. Create database clients only inside src/db. Use withSession() from @/db so tenant context is established  no-restricted-imports
+  26:61  error  Unexpected any. Specify a different type                                                                                                                                                 @typescript-eslint/no-explicit-any
+  32:42  error  Unexpected any. Specify a different type                                                                                                                                                 @typescript-eslint/no-explicit-any
+
+C:\POS\Pos-Web-Admin\src\app\api\tips\route.ts
+   4:1    error  'drizzle-orm/node-postgres' import is restricted from being used by a pattern. Create database clients only inside src/db. Use withSession() from @/db so tenant context is established  no-restricted-imports
+  30:41   error  Unexpected any. Specify a different type                                                                                                                                                 @typescript-eslint/no-explicit-any
+  45:101  error  Unexpected any. Specify a different type                                                                                                                                                 @typescript-eslint/no-explicit-any
+  54:36   error  Unexpected any. Specify a different type                                                                                                                                                 @typescript-eslint/no-explicit-any
+
+C:\POS\Pos-Web-Admin\src\app\dashboard\customers\page.tsx
+    8:3  warning  'CustomerNotFoundError' is defined but never used                                                                                                                                                                                                                   @typescript-eslint/no-unused-vars
+  202:7  warning  Do not use `window.location.href` to navigate to internal Next.js pages. Use `redirect()` in the render phase, or `useRouter().push()` in Client Components' event handlers instead. See: https://nextjs.org/docs/messages/no-location-assign-relative-destination  @next/next/no-location-assign-relative-destination
+  206:5  warning  Do not use `window.location.href` to navigate to internal Next.js pages. Use `redirect()` in the render phase, or `useRouter().push()` in Client Components' event handlers instead. See: https://nextjs.org/docs/messages/no-location-assign-relative-destination  @next/next/no-location-assign-relative-destination
+
+C:\POS\Pos-Web-Admin\src\app\dashboard\store-settings\page.tsx
+   46:33  error    Unexpected any. Specify a different type                                                                                                                                                                                                                            @typescript-eslint/no-explicit-any
+   90:29  error    Unexpected any. Specify a different type                                                                                                                                                                                                                            @typescript-eslint/no-explicit-any
+  108:17  warning  Do not use `window.location.href` to navigate to internal Next.js pages. Use `redirect()` in the render phase, or `useRouter().push()` in Client Components' event handlers instead. See: https://nextjs.org/docs/messages/no-location-assign-relative-destination  @next/next/no-location-assign-relative-destination
+  325:19  warning  Do not use `window.location.href` to navigate to internal Next.js pages. Use `redirect()` in the render phase, or `useRouter().push()` in Client Components' event handlers instead. See: https://nextjs.org/docs/messages/no-location-assign-relative-destination  @next/next/no-location-assign-relative-destination
+  334:33  error    Unexpected any. Specify a different type                                                                                                                                                                                                                            @typescript-eslint/no-explicit-any
+  358:29  error    Unexpected any. Specify a different type                                                                                                                                                                                                                            @typescript-eslint/no-explicit-any
+  375:19  warning  Expected an assignment or function call and instead saw an expression                                                                                                                                                                                               @typescript-eslint/no-unused-expressions
+  375:19  warning  Do not use `window.location.href` to navigate to internal Next.js pages. Use `redirect()` in the render phase, or `useRouter().push()` in Client Components' event handlers instead. See: https://nextjs.org/docs/messages/no-location-assign-relative-destination  @next/next/no-location-assign-relative-destination
+  490:21  warning  Do not use `window.location.href` to navigate to internal Next.js pages. Use `redirect()` in the render phase, or `useRouter().push()` in Client Components' event handlers instead. See: https://nextjs.org/docs/messages/no-location-assign-relative-destination  @next/next/no-location-assign-relative-destination
+  496:33  error    Unexpected any. Specify a different type                                                                                                                                                                                                                            @typescript-eslint/no-explicit-any
+  512:3   warning  'sessionId' is defined but never used                                                                                                                                                                                                                               @typescript-eslint/no-unused-vars
+  513:3   warning  'tenantId' is defined but never used                                                                                                                                                                                                                                @typescript-eslint/no-unused-vars
+  514:3   warning  'role' is defined but never used                                                                                                                                                                                                                                    @typescript-eslint/no-unused-vars
+  515:12  error    Unexpected any. Specify a different type                                                                                                                                                                                                                            @typescript-eslint/no-explicit-any
+
+C:\POS\Pos-Web-Admin\src\app\support\audit\page.tsx
+  1:10  warning  'redirect' is defined but never used  @typescript-eslint/no-unused-vars
+
+C:\POS\Pos-Web-Admin\src\app\support\banner.tsx
+  65:11  warning  Do not use `window.location.href` to navigate to internal Next.js pages. Use `redirect()` in the render phase, or `useRouter().push()` in Client Components' event handlers instead. See: https://nextjs.org/docs/messages/no-location-assign-relative-destination  @next/next/no-location-assign-relative-destination
+
+C:\POS\Pos-Web-Admin\src\app\support\page.tsx
+  2:10  warning  'redirect' is defined but never used  @typescript-eslint/no-unused-vars
+
+C:\POS\Pos-Web-Admin\src\commissions\service.ts
+    2:10  warning  'sql' is defined but never used                                                                                                                                                          @typescript-eslint/no-unused-vars
+    3:10  warning  '__withPooledClient' is defined but never used                                                                                                                                           @typescript-eslint/no-unused-vars
+    4:1   error    'drizzle-orm/node-postgres' import is restricted from being used by a pattern. Create database clients only inside src/db. Use withSession() from @/db so tenant context is established  no-restricted-imports
+    4:10  warning  'drizzle' is defined but never used                                                                                                                                                      @typescript-eslint/no-unused-vars
+    5:13  warning  'schema' is defined but never used                                                                                                                                                       @typescript-eslint/no-unused-vars
+    7:10  warning  'sales' is defined but never used                                                                                                                                                        @typescript-eslint/no-unused-vars
+    8:10  warning  'tenants' is defined but never used                                                                                                                                                      @typescript-eslint/no-unused-vars
+   19:7   error    Unexpected any. Specify a different type                                                                                                                                                 @typescript-eslint/no-explicit-any
+   32:12  error    Unexpected any. Specify a different type                                                                                                                                                 @typescript-eslint/no-explicit-any
+   65:47  error    Unexpected any. Specify a different type                                                                                                                                                 @typescript-eslint/no-explicit-any
+   65:79  error    Unexpected any. Specify a different type                                                                                                                                                 @typescript-eslint/no-explicit-any
+   70:7   error    Unexpected any. Specify a different type                                                                                                                                                 @typescript-eslint/no-explicit-any
+   73:12  error    Unexpected any. Specify a different type                                                                                                                                                 @typescript-eslint/no-explicit-any
+   88:7   error    Unexpected any. Specify a different type                                                                                                                                                 @typescript-eslint/no-explicit-any
+   91:12  error    Unexpected any. Specify a different type                                                                                                                                                 @typescript-eslint/no-explicit-any
+  106:7   error    Unexpected any. Specify a different type                                                                                                                                                 @typescript-eslint/no-explicit-any
+  113:12  error    Unexpected any. Specify a different type                                                                                                                                                 @typescript-eslint/no-explicit-any
+  166:7   error    Unexpected any. Specify a different type                                                                                                                                                 @typescript-eslint/no-explicit-any
+  171:12  error    Unexpected any. Specify a different type                                                                                                                                                 @typescript-eslint/no-explicit-any
+  178:9   warning  'existing' is assigned a value but never used                                                                                                                                            @typescript-eslint/no-unused-vars
+  203:7   error    Unexpected any. Specify a different type                                                                                                                                                 @typescript-eslint/no-explicit-any
+  211:12  error    Unexpected any. Specify a different type                                                                                                                                                 @typescript-eslint/no-explicit-any
+
+C:\POS\Pos-Web-Admin\src\customers\http.ts
+   1:21  warning  'jsonOk' is defined but never used        @typescript-eslint/no-unused-vars
+   1:29  warning  'noStore' is defined but never used       @typescript-eslint/no-unused-vars
+  36:41  error    Unexpected any. Specify a different type  @typescript-eslint/no-explicit-any
+  36:47  error    Unexpected any. Specify a different type  @typescript-eslint/no-explicit-any
+  45:46  error    Unexpected any. Specify a different type  @typescript-eslint/no-explicit-any
+
+C:\POS\Pos-Web-Admin\src\customers\service.ts
+  185:9  warning  'customer' is assigned a value but never used  @typescript-eslint/no-unused-vars
+
+C:\POS\Pos-Web-Admin\src\db\schema\commissions.ts
+  1:67  warning  'smallint' is defined but never used  @typescript-eslint/no-unused-vars
+  2:10  warning  'sql' is defined but never used       @typescript-eslint/no-unused-vars
+
+C:\POS\Pos-Web-Admin\src\db\schema\import-jobs.ts
+  1:10  warning  'sql' is defined but never used  @typescript-eslint/no-unused-vars
+
+C:\POS\Pos-Web-Admin\src\db\schema\loyalty.ts
+  7:3  warning  'integer' is defined but never used  @typescript-eslint/no-unused-vars
+  8:3  warning  'numeric' is defined but never used  @typescript-eslint/no-unused-vars
+
+C:\POS\Pos-Web-Admin\src\db\schema\promotions.ts
+  17:10  warning  'stores' is defined but never used  @typescript-eslint/no-unused-vars
+
+C:\POS\Pos-Web-Admin\src\db\schema\returns.ts
+   4:3   warning  'boolean' is defined but never used          @typescript-eslint/no-unused-vars
+   8:3   warning  'integer' is defined but never used          @typescript-eslint/no-unused-vars
+  14:3   warning  'uniqueIndex' is defined but never used      @typescript-eslint/no-unused-vars
+  20:10  warning  'productVariants' is defined but never used  @typescript-eslint/no-unused-vars
+
+C:\POS\Pos-Web-Admin\src\db\schema\sales.ts
+   1:10  warning  'sql' is defined but never used              @typescript-eslint/no-unused-vars
+   5:3   warning  'check' is defined but never used            @typescript-eslint/no-unused-vars
+   6:3   warning  'foreignKey' is defined but never used       @typescript-eslint/no-unused-vars
+   7:3   warning  'index' is defined but never used            @typescript-eslint/no-unused-vars
+  14:3   warning  'uniqueIndex' is defined but never used      @typescript-eslint/no-unused-vars
+  18:10  warning  'memberships' is defined but never used      @typescript-eslint/no-unused-vars
+  20:10  warning  'productVariants' is defined but never used  @typescript-eslint/no-unused-vars
+  21:10  warning  'products' is defined but never used         @typescript-eslint/no-unused-vars
+  22:10  warning  'stores' is defined but never used           @typescript-eslint/no-unused-vars
+
+C:\POS\Pos-Web-Admin\src\db\schema\store-settings.ts
+  75:29  error  Unexpected any. Specify a different type  @typescript-eslint/no-explicit-any
+
+C:\POS\Pos-Web-Admin\src\db\schema\support.ts
+  1:51  warning  'jsonb' is defined but never used   @typescript-eslint/no-unused-vars
+  2:10  warning  'sql' is defined but never used     @typescript-eslint/no-unused-vars
+  4:10  warning  'stores' is defined but never used  @typescript-eslint/no-unused-vars
+
+C:\POS\Pos-Web-Admin\src\inventory\transfers.ts
+   35:51  error  Unexpected any. Specify a different type  @typescript-eslint/no-explicit-any
+   74:53  error  Unexpected any. Specify a different type  @typescript-eslint/no-explicit-any
+   75:42  error  Unexpected any. Specify a different type  @typescript-eslint/no-explicit-any
+  143:52  error  Unexpected any. Specify a different type  @typescript-eslint/no-explicit-any
+  144:42  error  Unexpected any. Specify a different type  @typescript-eslint/no-explicit-any
+
+C:\POS\Pos-Web-Admin\src\loyalty\service.ts
+    2:10  warning  'withSession' is defined but never used             @typescript-eslint/no-unused-vars
+    2:37  warning  'SessionContext' is defined but never used          @typescript-eslint/no-unused-vars
+    3:42  warning  'customers' is defined but never used               @typescript-eslint/no-unused-vars
+  104:3   warning  'currencyScale' is assigned a value but never used  @typescript-eslint/no-unused-vars
+
+C:\POS\Pos-Web-Admin\src\pricing\engine.ts
+    9:20   warning  'calculateLine' is defined but never used           @typescript-eslint/no-unused-vars
+    9:35   warning  'calculateTotals' is defined but never used         @typescript-eslint/no-unused-vars
+    9:128  warning  'sumMoney' is defined but never used                @typescript-eslint/no-unused-vars
+  119:27   error    Unexpected any. Specify a different type            @typescript-eslint/no-explicit-any
+  119:63   error    Unexpected any. Specify a different type            @typescript-eslint/no-explicit-any
+  120:75   error    Unexpected any. Specify a different type            @typescript-eslint/no-explicit-any
+  149:34   error    Unexpected any. Specify a different type            @typescript-eslint/no-explicit-any
+  149:70   error    Unexpected any. Specify a different type            @typescript-eslint/no-explicit-any
+  152:44   error    Unexpected any. Specify a different type            @typescript-eslint/no-explicit-any
+  274:11   warning  'taxableAmount' is assigned a value but never used  @typescript-eslint/no-unused-vars
+  277:13   warning  'rate' is assigned a value but never used           @typescript-eslint/no-unused-vars
+  278:13   warning  'taxableParsed' is assigned a value but never used  @typescript-eslint/no-unused-vars
+  285:7    warning  'taxTotal' is assigned a value but never used       @typescript-eslint/no-unused-vars
+
+C:\POS\Pos-Web-Admin\src\reports\service.ts
+    1:15  warning  'avg' is defined but never used                   @typescript-eslint/no-unused-vars
+    1:31  warning  'gte' is defined but never used                   @typescript-eslint/no-unused-vars
+    1:36  warning  'lte' is defined but never used                   @typescript-eslint/no-unused-vars
+    3:3   warning  'bigint' is defined but never used                @typescript-eslint/no-unused-vars
+   16:10  warning  'stores' is defined but never used                @typescript-eslint/no-unused-vars
+   17:10  warning  'tenants' is defined but never used               @typescript-eslint/no-unused-vars
+   19:10  warning  'shiftEvents' is defined but never used           @typescript-eslint/no-unused-vars
+   20:10  warning  'employees' is defined but never used             @typescript-eslint/no-unused-vars
+   21:10  warning  'memberships' is defined but never used           @typescript-eslint/no-unused-vars
+   49:31  error    Unexpected any. Specify a different type          @typescript-eslint/no-explicit-any
+   76:7   error    Unexpected any. Specify a different type          @typescript-eslint/no-explicit-any
+  181:9   warning  'averageSale' is assigned a value but never used  @typescript-eslint/no-unused-vars
+  211:7   error    Unexpected any. Specify a different type          @typescript-eslint/no-explicit-any
+  265:50  error    Unexpected any. Specify a different type          @typescript-eslint/no-explicit-any
+  289:54  error    Unexpected any. Specify a different type          @typescript-eslint/no-explicit-any
+  297:41  error    Unexpected any. Specify a different type          @typescript-eslint/no-explicit-any
+  306:44  error    Unexpected any. Specify a different type          @typescript-eslint/no-explicit-any
+  314:54  error    Unexpected any. Specify a different type          @typescript-eslint/no-explicit-any
+  327:7   error    Unexpected any. Specify a different type          @typescript-eslint/no-explicit-any
+  382:37  error    Unexpected any. Specify a different type          @typescript-eslint/no-explicit-any
+  392:39  error    Unexpected any. Specify a different type          @typescript-eslint/no-explicit-any
+  511:7   error    Unexpected any. Specify a different type          @typescript-eslint/no-explicit-any
+  575:58  error    Unexpected any. Specify a different type          @typescript-eslint/no-explicit-any
+  578:66  error    Unexpected any. Specify a different type          @typescript-eslint/no-explicit-any
+  586:48  error    Unexpected any. Specify a different type          @typescript-eslint/no-explicit-any
+  591:48  error    Unexpected any. Specify a different type          @typescript-eslint/no-explicit-any
+
+C:\POS\Pos-Web-Admin\src\sales\service.ts
+   981:36  error    Unexpected any. Specify a different type        @typescript-eslint/no-explicit-any
+  1089:3   warning  'employeeUserId' is defined but never used      @typescript-eslint/no-unused-vars
+  1227:13  warning  'subtotal' is assigned a value but never used   @typescript-eslint/no-unused-vars
+  1326:11  warning  'returnDto' is assigned a value but never used  @typescript-eslint/no-unused-vars
+
+C:\POS\Pos-Web-Admin\src\store-settings\http.ts
+  11:29  error  Unexpected any. Specify a different type  @typescript-eslint/no-explicit-any
+  12:31  error  Unexpected any. Specify a different type  @typescript-eslint/no-explicit-any
+  26:46  error  Unexpected any. Specify a different type  @typescript-eslint/no-explicit-any
+  26:52  error  Unexpected any. Specify a different type  @typescript-eslint/no-explicit-any
+
+C:\POS\Pos-Web-Admin\src\store-settings\service.ts
+    3:10   warning  'withSession' is defined but never used        @typescript-eslint/no-unused-vars
+    8:29   error    Unexpected any. Specify a different type       @typescript-eslint/no-explicit-any
+   64:111  error    Unexpected any. Specify a different type       @typescript-eslint/no-explicit-any
+   93:18   error    Unexpected any. Specify a different type       @typescript-eslint/no-explicit-any
+  101:29   error    Unexpected any. Specify a different type       @typescript-eslint/no-explicit-any
+  102:26   error    Unexpected any. Specify a different type       @typescript-eslint/no-explicit-any
+  103:24   error    Unexpected any. Specify a different type       @typescript-eslint/no-explicit-any
+  104:24   error    Unexpected any. Specify a different type       @typescript-eslint/no-explicit-any
+  105:25   error    Unexpected any. Specify a different type       @typescript-eslint/no-explicit-any
+  106:23   error    Unexpected any. Specify a different type       @typescript-eslint/no-explicit-any
+  107:29   error    Unexpected any. Specify a different type       @typescript-eslint/no-explicit-any
+  108:22   error    Unexpected any. Specify a different type       @typescript-eslint/no-explicit-any
+  109:22   error    Unexpected any. Specify a different type       @typescript-eslint/no-explicit-any
+  112:14   error    Unexpected any. Specify a different type       @typescript-eslint/no-explicit-any
+  112:33   error    Unexpected any. Specify a different type       @typescript-eslint/no-explicit-any
+  113:17   error    Unexpected any. Specify a different type       @typescript-eslint/no-explicit-any
+  125:9    warning  'settings' is assigned a value but never used  @typescript-eslint/no-unused-vars
+  145:14   error    Unexpected any. Specify a different type       @typescript-eslint/no-explicit-any
+  145:33   error    Unexpected any. Specify a different type       @typescript-eslint/no-explicit-any
+  154:17   error    Unexpected any. Specify a different type       @typescript-eslint/no-explicit-any
+  169:9    warning  'settings' is assigned a value but never used  @typescript-eslint/no-unused-vars
+  171:14   error    Unexpected any. Specify a different type       @typescript-eslint/no-explicit-any
+  171:33   error    Unexpected any. Specify a different type       @typescript-eslint/no-explicit-any
+  177:17   error    Unexpected any. Specify a different type       @typescript-eslint/no-explicit-any
+  190:12   error    Unexpected any. Specify a different type       @typescript-eslint/no-explicit-any
+  199:16   warning  'recordAuditEvent' is defined but never used   @typescript-eslint/no-unused-vars
+  199:33   warning  'db' is defined but never used                 @typescript-eslint/no-unused-vars
+  199:41   warning  'metadata' is defined but never used           @typescript-eslint/no-unused-vars
+  199:51   error    Unexpected any. Specify a different type       @typescript-eslint/no-explicit-any
+
+C:\POS\Pos-Web-Admin\src\support\auth.ts
+    1:10  warning  'hashPassword' is defined but never used                                                                                                                                                 @typescript-eslint/no-unused-vars
+    2:27  warning  'verifyAccessToken' is defined but never used                                                                                                                                            @typescript-eslint/no-unused-vars
+    4:1   error    'drizzle-orm/node-postgres' import is restricted from being used by a pattern. Create database clients only inside src/db. Use withSession() from @/db so tenant context is established  no-restricted-imports
+   12:7   warning  'SUPPORT_ACCESS_TOKEN_TTL' is assigned a value but never used                                                                                                                            @typescript-eslint/no-unused-vars
+   28:47  error    Unexpected any. Specify a different type                                                                                                                                                 @typescript-eslint/no-explicit-any
+   64:47  error    Unexpected any. Specify a different type                                                                                                                                                 @typescript-eslint/no-explicit-any
+   82:47  error    Unexpected any. Specify a different type                                                                                                                                                 @typescript-eslint/no-explicit-any
+  115:47  error    Unexpected any. Specify a different type                                                                                                                                                 @typescript-eslint/no-explicit-any
+
+C:\POS\Pos-Web-Admin\src\support\guard.ts
+  39:61  error  Unexpected any. Specify a different type  @typescript-eslint/no-explicit-any
+
+C:\POS\Pos-Web-Admin\src\support\service.ts
+    1:14  warning  'and' is defined but never used           @typescript-eslint/no-unused-vars
+    1:19  warning  'desc' is defined but never used          @typescript-eslint/no-unused-vars
+    1:25  warning  'lt' is defined but never used            @typescript-eslint/no-unused-vars
+    1:29  warning  'gt' is defined but never used            @typescript-eslint/no-unused-vars
+    3:10  warning  'withSession' is defined but never used   @typescript-eslint/no-unused-vars
+    4:27  warning  'auditEvents' is defined but never used   @typescript-eslint/no-unused-vars
+   81:33  error    Unexpected any. Specify a different type  @typescript-eslint/no-explicit-any
+  109:23  error    Unexpected any. Specify a different type  @typescript-eslint/no-explicit-any
+  109:41  error    Unexpected any. Specify a different type  @typescript-eslint/no-explicit-any
+  138:16  error    Unexpected any. Specify a different type  @typescript-eslint/no-explicit-any
+  167:23  error    Unexpected any. Specify a different type  @typescript-eslint/no-explicit-any
+  185:12  error    Unexpected any. Specify a different type  @typescript-eslint/no-explicit-any
+  207:31  error    Unexpected any. Specify a different type  @typescript-eslint/no-explicit-any
+
+✖ 221 problems (121 errors, 100 warnings)
+

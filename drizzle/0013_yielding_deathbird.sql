@@ -1,0 +1,6 @@
+-- Superseded duplicate migration.
+--
+-- The OPS-01A schema and its constraints are applied by
+-- 0012_ops_employee_shift.sql. This journal entry is retained so existing
+-- environments keep their migration history, but it must not recreate those
+-- objects on a fresh database.

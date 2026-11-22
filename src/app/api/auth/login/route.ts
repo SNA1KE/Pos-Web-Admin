@@ -1,0 +1,54 @@
+import { setAuthCookies } from "@/auth/cookies";
+import { GENERIC_AUTH_FAILURE, jsonError, jsonOk, isSameOrigin } from "@/auth/http";
+import { InvalidCredentialsError, login } from "@/auth/service";
+import { validateLogin } from "@/auth/validation";
+import { getClientIp, getCorrelationId } from "@/api/helpers";
+import { checkRateLimitAsync } from "@/api/rate-limiter";
+
+export const runtime = "nodejs";
+export const dynamic = "force-dynamic";
+
+/**
+ * POST /api/auth/login
+ *
+ * Resolves exactly one active membership for the email. Tenant and role come from
+ * the database, never from the request.
+ */
+
+export async function POST(request: Request): Promise<Response> {
+  const correlationId = getCorrelationId(request);
+  const ip = getClientIp(request);
+  const rl = await checkRateLimitAsync(`login:${ip}`, 5, 60_000);
+  if (!rl.allowed) {
+    return jsonError("Too many requests. Please try again later.", 429, undefined, correlationId);
+  }
+
+  if (!isSameOrigin(request)) {
+    return jsonError("Request rejected.", 403);
+  }
+
+  let body: unknown;
+  try {
+    body = await request.json();
+  } catch {
+    return jsonError(GENERIC_AUTH_FAILURE, 401);
+  }
+
+  const validation = validateLogin(body);
+  if (!validation.ok || !validation.value) {
+    // Same status and message shape as a real credential failure.
+    return jsonError(GENERIC_AUTH_FAILURE, 401);
+  }
+
+  try {
+    const tokens = await login(validation.value.email, validation.value.password);
+    return setAuthCookies(jsonOk({ ok: true }), tokens);
+  } catch (error) {
+    if (error instanceof InvalidCredentialsError) {
+      return jsonError(GENERIC_AUTH_FAILURE, 401);
+    }
+
+    console.error("[auth] login failed:", error);
+    return jsonError(GENERIC_AUTH_FAILURE, 401);
+  }
+}

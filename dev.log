@@ -1,0 +1,18 @@
+
+> pos-web-admin@0.1.0 dev
+> next dev --port 3000
+
+▲ Next.js 16.3.6 (Turbopack)
+- Local:         http://localhost:3000
+- Network:       http://172.23.192.1:3000
+✓ Ready in 1117ms
+✓ Running next.config.ts took 85ms
+
+ GET /api/ready 200 in 373ms (next.js: 303ms, application-code: 70ms)
+ GET /api/sync/catalog?cursor=0&limit=1 200 in 874ms (next.js: 179ms, application-code: 695ms)
+ GET /api/sync/checkout-config 200 in 441ms (next.js: 127ms, application-code: 314ms)
+ GET /api/sync/events?cursor=0&limit=200 200 in 345ms (next.js: 118ms, application-code: 226ms)
+ GET /api/sync/inventory/snapshot 200 in 134ms (next.js: 71ms, application-code: 63ms)
+ POST /api/sync/employees/login 201 in 440ms (next.js: 186ms, application-code: 254ms)
+ GET /api/sync/shifts 200 in 207ms (next.js: 117ms, application-code: 90ms)
+ POST /api/sync/shifts 400 in 122ms (next.js: 4ms, application-code: 118ms)
