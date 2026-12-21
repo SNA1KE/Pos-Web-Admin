@@ -2,6 +2,7 @@ import {
   createSession,
   getLoginRecord,
   registerMerchant,
+  requestMerchant,
   revokeRefreshToken,
   revokeSession,
   rotateRefresh,
@@ -55,6 +56,32 @@ export class InvalidRefreshTokenError extends Error {
     super("Invalid or expired refresh token");
     this.name = "InvalidRefreshTokenError";
   }
+}
+
+/** The company has not been approved yet (0023). */
+export class AccountPendingError extends Error {
+  constructor() {
+    super("This account is waiting for approval");
+    this.name = "AccountPendingError";
+  }
+}
+
+/** The company was paused or its request was declined (0023). */
+export class AccountSuspendedError extends Error {
+  constructor() {
+    super("This account is not active");
+    this.name = "AccountSuspendedError";
+  }
+}
+
+function databaseMessage(error: unknown): string {
+  let current: unknown = error;
+  for (let depth = 0; depth < 8 && current; depth += 1) {
+    const message = (current as { message?: unknown }).message;
+    if (typeof message === "string" && /^TENANT_/.test(message)) return message;
+    current = (current as { cause?: unknown }).cause;
+  }
+  return "";
 }
 
 function isUniqueViolation(error: unknown): boolean {
@@ -139,15 +166,57 @@ export async function login(email: string, password: string): Promise<IssuedToke
   }
 
   const refreshToken = generateRefreshToken();
-  const sessionId = await createSession({
-    userId: record.userId,
-    tenantId: record.tenantId,
-    sessionExpiresAt: sessionExpiry(),
-    refreshTokenHash: hashRefreshToken(refreshToken),
-    refreshExpiresAt: refreshExpiry(),
-  });
+  let sessionId: string;
+  try {
+    sessionId = await createSession({
+      userId: record.userId,
+      tenantId: record.tenantId,
+      sessionExpiresAt: sessionExpiry(),
+      refreshTokenHash: hashRefreshToken(refreshToken),
+      refreshExpiresAt: refreshExpiry(),
+    });
+  } catch (error) {
+    // Only reached with the right password, so the status is not disclosed to guessers.
+    const code = databaseMessage(error);
+    if (code === "TENANT_PENDING") throw new AccountPendingError();
+    if (code === "TENANT_SUSPENDED") throw new AccountSuspendedError();
+    throw error;
+  }
 
   return mint(sessionId, refreshToken);
+}
+
+export interface AccountRequestInput extends RegisterInput {
+  contactName: string;
+  contactPhone: string;
+  note: string | null;
+}
+
+/**
+ * Public sign-up (0023): the company is created 'pending' and cannot sign in until a
+ * platform admin approves it. No session is issued.
+ */
+export async function requestAccount(input: AccountRequestInput): Promise<void> {
+  const email = normalizeEmail(input.email);
+  if (!email) {
+    throw new InvalidCredentialsError();
+  }
+  try {
+    await requestMerchant({
+      email,
+      passwordHash: await hashPassword(input.password),
+      tenantName: input.tenantName,
+      storeName: input.storeName,
+      contactName: input.contactName,
+      contactPhone: input.contactPhone,
+      note: input.note,
+    });
+  } catch (error) {
+    if (isUniqueViolation(error)) {
+      throw new EmailTakenError();
+    }
+    throw error;
+  }
 }
 
 export type RefreshOutcome =

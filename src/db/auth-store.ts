@@ -236,3 +236,140 @@ export async function revokeRefreshToken(tokenHash: string): Promise<boolean> {
     return result.rows[0]?.revoked === true;
   });
 }
+
+/** Company sign-up request (0023): creates a 'pending' company with no usable session. */
+export async function requestMerchant(input: {
+  email: string;
+  passwordHash: string;
+  tenantName: string;
+  storeName: string;
+  contactName: string;
+  contactPhone: string;
+  note: string | null;
+}): Promise<string> {
+  return __withPooledClient(async (client) => {
+    const result = await client.query<{ tenant_id: string }>(
+      "SELECT auth.request_merchant($1, $2, $3, $4, $5, $6, $7) AS tenant_id",
+      [
+        input.email,
+        input.passwordHash,
+        input.tenantName,
+        input.storeName,
+        input.contactName,
+        input.contactPhone,
+        input.note,
+      ],
+    );
+    return result.rows[0].tenant_id;
+  });
+}
+
+// ---------------------------------------------------------------------------
+// Platform (master) login. Every call goes through a SECURITY DEFINER function
+// that checks the platform session itself.
+// ---------------------------------------------------------------------------
+
+export interface PlatformTenant {
+  tenantId: string;
+  name: string;
+  status: "pending" | "active" | "suspended" | "rejected";
+  createdAt: Date;
+  statusChangedAt: Date | null;
+  ownerEmail: string | null;
+  contactName: string | null;
+  contactPhone: string | null;
+  signupNote: string | null;
+  deviceCount: number;
+}
+
+export async function platformLoginRecord(
+  email: string,
+): Promise<{ platformUserId: string; passwordHash: string } | null> {
+  return __withPooledClient(async (client) => {
+    const result = await client.query<{ platform_user_id: string; password_hash: string }>(
+      "SELECT platform_user_id, password_hash FROM auth.platform_login_record($1)",
+      [email],
+    );
+    const row = result.rows[0];
+    return row ? { platformUserId: row.platform_user_id, passwordHash: row.password_hash } : null;
+  });
+}
+
+export async function platformCreateSession(userId: string, expiresAt: Date): Promise<string> {
+  return __withPooledClient(async (client) => {
+    const result = await client.query<{ id: string }>(
+      "SELECT auth.platform_create_session($1, $2) AS id",
+      [userId, expiresAt],
+    );
+    return result.rows[0].id;
+  });
+}
+
+export async function platformResolveSession(
+  sessionId: string,
+): Promise<{ platformUserId: string; email: string } | null> {
+  return __withPooledClient(async (client) => {
+    const result = await client.query<{ platform_user_id: string; email: string }>(
+      "SELECT platform_user_id, email FROM auth.platform_resolve_session($1)",
+      [sessionId],
+    );
+    const row = result.rows[0];
+    return row ? { platformUserId: row.platform_user_id, email: row.email } : null;
+  });
+}
+
+export async function platformRevokeSession(sessionId: string): Promise<void> {
+  await __withPooledClient((client) =>
+    client.query("SELECT auth.platform_revoke_session($1)", [sessionId]),
+  );
+}
+
+export async function platformListTenants(sessionId: string): Promise<PlatformTenant[]> {
+  return __withPooledClient(async (client) => {
+    const result = await client.query<{
+      tenant_id: string;
+      name: string;
+      status: PlatformTenant["status"];
+      created_at: Date;
+      status_changed_at: Date | null;
+      owner_email: string | null;
+      contact_name: string | null;
+      contact_phone: string | null;
+      signup_note: string | null;
+      device_count: number;
+    }>("SELECT * FROM auth.platform_list_tenants($1)", [sessionId]);
+    return result.rows.map((row) => ({
+      tenantId: row.tenant_id,
+      name: row.name,
+      status: row.status,
+      createdAt: row.created_at,
+      statusChangedAt: row.status_changed_at,
+      ownerEmail: row.owner_email,
+      contactName: row.contact_name,
+      contactPhone: row.contact_phone,
+      signupNote: row.signup_note,
+      deviceCount: row.device_count,
+    }));
+  });
+}
+
+export async function platformSetTenantStatus(
+  sessionId: string,
+  tenantId: string,
+  status: string,
+): Promise<void> {
+  await __withPooledClient((client) =>
+    client.query("SELECT auth.platform_set_tenant_status($1, $2, $3)", [sessionId, tenantId, status]),
+  );
+}
+
+/** 'active', 'paused' (company not active), or null when the token is not a live till. */
+export async function deviceAccountStatus(tokenHash: string): Promise<"active" | "paused" | null> {
+  return __withPooledClient(async (client) => {
+    const result = await client.query<{ status: "active" | "paused" | null }>(
+      "SELECT auth.device_account_status($1) AS status",
+      [tokenHash],
+    );
+    return result.rows[0]?.status ?? null;
+  });
+}

@@ -1,7 +1,6 @@
 "use client";
 
 import Link from "next/link";
-import { useRouter } from "next/navigation";
 import { useState } from "react";
 
 interface FieldErrors {
@@ -9,26 +8,33 @@ interface FieldErrors {
   password?: string;
   tenantName?: string;
   storeName?: string;
+  contactName?: string;
+  contactPhone?: string;
+  note?: string;
 }
 
 /**
- * Merchant onboarding. The form supplies business details only: tenant id, user id
- * and role are created server-side and can never be chosen here.
+ * Merchant sign-up request. The form supplies business details only: tenant id, user
+ * id and role are created server-side and can never be chosen here. The account stays
+ * 'pending' until a platform admin approves it.
  */
 export default function RegisterPage() {
-  const router = useRouter();
   const [values, setValues] = useState({
+    contactName: "",
+    contactPhone: "",
     tenantName: "",
     storeName: "",
     email: "",
     password: "",
+    note: "",
   });
+  const [sent, setSent] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [fields, setFields] = useState<FieldErrors>({});
   const [pending, setPending] = useState(false);
 
   function update(key: keyof typeof values) {
-    return (event: React.ChangeEvent<HTMLInputElement>) =>
+    return (event: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) =>
       setValues((current) => ({ ...current, [key]: event.target.value }));
   }
 
@@ -50,13 +56,12 @@ export default function RegisterPage() {
           error?: string;
           fields?: FieldErrors;
         };
-        setError(body.error ?? "Registration failed.");
+        setError(body.error ?? "Your request could not be sent.");
         setFields(body.fields ?? {});
         return;
       }
 
-      router.replace("/dashboard");
-      router.refresh();
+      setSent(true);
     } catch {
       setError("Network error. Please try again.");
     } finally {
@@ -67,16 +72,59 @@ export default function RegisterPage() {
   const inputClass =
     "rounded-md border border-zinc-300 bg-transparent px-3 py-2 text-base font-normal outline-none focus:border-zinc-500 dark:border-zinc-700";
 
+  if (sent) {
+    return (
+      <main className="mx-auto flex w-full max-w-sm flex-1 flex-col justify-center gap-4 px-6 py-16">
+        <h1 className="text-2xl font-semibold tracking-tight">Request sent</h1>
+        <p className="text-sm text-zinc-600 dark:text-zinc-400" role="status">
+          Thank you. We will review your request and contact you. Once it is approved you can
+          sign in with the email and password you chose.
+        </p>
+        <Link className="text-sm font-medium underline" href="/login">
+          Back to sign in
+        </Link>
+      </main>
+    );
+  }
+
   return (
     <main className="mx-auto flex w-full max-w-sm flex-1 flex-col justify-center gap-6 px-6 py-16">
       <div className="flex flex-col gap-1">
-        <h1 className="text-2xl font-semibold tracking-tight">Create your merchant account</h1>
+        <h1 className="text-2xl font-semibold tracking-tight">Request a merchant account</h1>
         <p className="text-sm text-zinc-600 dark:text-zinc-400">
-          This creates your business, your first store, and your owner account.
+          Tell us about your business. We review every request and let you know when your
+          account is ready.
         </p>
       </div>
 
       <form className="flex flex-col gap-4" onSubmit={onSubmit} noValidate>
+        <label className="flex flex-col gap-1 text-sm font-medium">
+          Your name
+          <input
+            className={inputClass}
+            name="contactName"
+            autoComplete="name"
+            required
+            value={values.contactName}
+            onChange={update("contactName")}
+          />
+          {fields.contactName ? <span className="text-xs text-red-600">{fields.contactName}</span> : null}
+        </label>
+
+        <label className="flex flex-col gap-1 text-sm font-medium">
+          Phone
+          <input
+            className={inputClass}
+            type="tel"
+            name="contactPhone"
+            autoComplete="tel"
+            required
+            value={values.contactPhone}
+            onChange={update("contactPhone")}
+          />
+          {fields.contactPhone ? <span className="text-xs text-red-600">{fields.contactPhone}</span> : null}
+        </label>
+
         <label className="flex flex-col gap-1 text-sm font-medium">
           Business name
           <input
@@ -133,6 +181,19 @@ export default function RegisterPage() {
           {fields.password ? <span className="text-xs text-red-600">{fields.password}</span> : null}
         </label>
 
+        <label className="flex flex-col gap-1 text-sm font-medium">
+          Anything we should know? (optional)
+          <textarea
+            className={inputClass}
+            name="note"
+            rows={3}
+            maxLength={1000}
+            value={values.note}
+            onChange={update("note")}
+          />
+          {fields.note ? <span className="text-xs text-red-600">{fields.note}</span> : null}
+        </label>
+
         {error ? (
           <p className="rounded-md border border-red-300 px-3 py-2 text-sm text-red-700 dark:border-red-800 dark:text-red-400" role="alert">
             {error}
@@ -144,7 +205,7 @@ export default function RegisterPage() {
           type="submit"
           disabled={pending}
         >
-          {pending ? "Creating account..." : "Create account"}
+          {pending ? "Sending..." : "Send request"}
         </button>
       </form>
 

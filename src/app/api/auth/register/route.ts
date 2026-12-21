@@ -1,7 +1,8 @@
-import { setAuthCookies } from "@/auth/cookies";
 import { jsonError, jsonOk, isSameOrigin } from "@/auth/http";
-import { EmailTakenError, register } from "@/auth/service";
-import { validateRegistration } from "@/auth/validation";
+import { EmailTakenError, requestAccount } from "@/auth/service";
+import { validateAccountRequest } from "@/auth/validation";
+import { getClientIp } from "@/api/helpers";
+import { checkRateLimitAsync } from "@/api/rate-limiter";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -9,11 +10,16 @@ export const dynamic = "force-dynamic";
 /**
  * POST /api/auth/register
  *
- * Creates the merchant (tenant), its first store, the owner user, the owner
- * membership and a session in one atomic database call. The client never supplies a
- * tenant id, a role, or a user id: they are created server-side.
+ * Sends a company sign-up request. The business, first store and owner account are
+ * created 'pending' and cannot sign in until a platform admin approves them (0023).
+ * The client never supplies a tenant id, a role, or a user id.
  */
 export async function POST(request: Request): Promise<Response> {
+  const rl = await checkRateLimitAsync(`register:${getClientIp(request)}`, 5, 60_000);
+  if (!rl.allowed) {
+    return jsonError("Too many requests. Please try again later.", 429);
+  }
+
   if (!isSameOrigin(request)) {
     return jsonError("Request rejected.", 403);
   }
@@ -25,14 +31,14 @@ export async function POST(request: Request): Promise<Response> {
     return jsonError("Request body must be valid JSON.", 400);
   }
 
-  const validation = validateRegistration(body);
+  const validation = validateAccountRequest(body);
   if (!validation.ok || !validation.value) {
     return jsonError("Please correct the highlighted fields.", 400, validation.errors);
   }
 
   try {
-    const tokens = await register(validation.value);
-    return setAuthCookies(jsonOk({ ok: true }, 201), tokens);
+    await requestAccount(validation.value);
+    return jsonOk({ ok: true, pending: true }, 201);
   } catch (error) {
     if (error instanceof EmailTakenError) {
       // Generic conflict: does not confirm whether the address is registered to a
@@ -40,7 +46,7 @@ export async function POST(request: Request): Promise<Response> {
       return jsonError("That email address cannot be used.", 409);
     }
 
-    console.error("[auth] registration failed:", error);
-    return jsonError("Registration could not be completed.", 500);
+    console.error("[auth] account request failed:", error);
+    return jsonError("Your request could not be sent. Please try again.", 500);
   }
 }

@@ -66,6 +66,39 @@ export function validateRegistration(body: unknown): ValidationResult<{
   return { ok: true, value: { email, password, tenantName, storeName } };
 }
 
+/** Public sign-up request (0023): registration fields plus contact details. */
+export function validateAccountRequest(body: unknown): ValidationResult<{
+  email: string;
+  password: string;
+  tenantName: string;
+  storeName: string;
+  contactName: string;
+  contactPhone: string;
+  note: string | null;
+}> {
+  const base = validateRegistration(body);
+  const errors: Record<string, string> = { ...(base.errors ?? {}) };
+  const input = (body ?? {}) as Record<string, unknown>;
+
+  const contactName = typeof input.contactName === "string" ? input.contactName.trim() : "";
+  if (contactName.length < 2 || contactName.length > 120) {
+    errors.contactName = "Enter your name.";
+  }
+  const contactPhone = typeof input.contactPhone === "string" ? input.contactPhone.trim() : "";
+  if (!/^[+0-9 ()-]{6,30}$/.test(contactPhone)) {
+    errors.contactPhone = "Enter a phone number.";
+  }
+  const rawNote = typeof input.note === "string" ? input.note.trim() : "";
+  if (rawNote.length > 1000) {
+    errors.note = "Keep the message under 1000 characters.";
+  }
+
+  if (Object.keys(errors).length > 0 || !base.value) {
+    return { ok: false, errors };
+  }
+  return { ok: true, value: { ...base.value, contactName, contactPhone, note: rawNote || null } };
+}
+
 export function validateLogin(body: unknown): ValidationResult<{ email: string; password: string }> {
   const errors: Record<string, string> = {};
   const input = (body ?? {}) as Record<string, unknown>;

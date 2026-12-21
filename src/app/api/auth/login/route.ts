@@ -1,6 +1,11 @@
 import { setAuthCookies } from "@/auth/cookies";
 import { GENERIC_AUTH_FAILURE, jsonError, jsonOk, isSameOrigin } from "@/auth/http";
-import { InvalidCredentialsError, login } from "@/auth/service";
+import {
+  AccountPendingError,
+  AccountSuspendedError,
+  InvalidCredentialsError,
+  login,
+} from "@/auth/service";
 import { validateLogin } from "@/auth/validation";
 import { getClientIp, getCorrelationId } from "@/api/helpers";
 import { checkRateLimitAsync } from "@/api/rate-limiter";
@@ -46,6 +51,13 @@ export async function POST(request: Request): Promise<Response> {
   } catch (error) {
     if (error instanceof InvalidCredentialsError) {
       return jsonError(GENERIC_AUTH_FAILURE, 401);
+    }
+
+    if (error instanceof AccountPendingError) {
+      return jsonError("Your account is waiting for approval. We will let you know when it is ready.", 403);
+    }
+    if (error instanceof AccountSuspendedError) {
+      return jsonError("This account is not active. Please contact support.", 403);
     }
 
     // An outage must not look like a wrong password.

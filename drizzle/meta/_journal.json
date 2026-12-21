@@ -162,6 +162,20 @@
       "when": 1798000000000,
       "tag": "0022_offline_pin",
       "breakpoints": true
+    },
+    {
+      "idx": 23,
+      "version": "7",
+      "when": 1798100000000,
+      "tag": "0023_platform_approval",
+      "breakpoints": true
+    },
+    {
+      "idx": 24,
+      "version": "7",
+      "when": 1798100100000,
+      "tag": "0024_device_account_status",
+      "breakpoints": true
     }
   ]
 }
