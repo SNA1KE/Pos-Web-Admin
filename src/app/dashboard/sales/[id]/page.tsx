@@ -3,11 +3,14 @@ import { notFound, redirect } from "next/navigation";
 
 import { getCurrentPrincipal } from "@/auth/principal";
 import { SessionInvalidError } from "@/db/client";
+import { listReturnsForSale } from "@/returns/service";
 import { formatMoney } from "@/sales/money";
 import { getSale, SaleNotFoundError } from "@/sales/service";
 import { isUuid } from "@/sales/validation";
+import { listShifts, shiftReviewAllowed } from "@/shifts/service";
 
 import { LogoutButton } from "../../logout-button";
+import { ReturnsPanel } from "./returns-panel";
 
 export const dynamic = "force-dynamic";
 
@@ -39,6 +42,20 @@ export default async function SaleDetailPage({
     throw error;
   }
 
+  const canManage = shiftReviewAllowed(principal.role);
+  const returns = await listReturnsForSale(principal.sessionId, sale.id);
+  const drawers = canManage
+    ? (
+        await listShifts(principal.sessionId, {
+          storeId: sale.storeId,
+          status: "open",
+          limit: 100,
+          offset: 0,
+        })
+      ).items
+    : [];
+  const voided = returns.some((ret) => ret.kind === "void");
+
   const money = (value: string) => formatMoney(value, sale.currencyScale, sale.currencyCode);
 
   return (
@@ -61,7 +78,7 @@ export default async function SaleDetailPage({
       <section className="grid gap-4 rounded-lg border border-zinc-200 p-5 text-sm dark:border-zinc-800 sm:grid-cols-2 lg:grid-cols-4">
         <div className="flex flex-col gap-1">
           <span className="text-xs font-medium uppercase tracking-wide text-zinc-500">Status</span>
-          <span className="capitalize">{sale.status}</span>
+          <span className="capitalize">{voided ? "voided" : sale.status}</span>
         </div>
         <div className="flex flex-col gap-1">
           <span className="text-xs font-medium uppercase tracking-wide text-zinc-500">Employee</span>
@@ -181,10 +198,27 @@ export default async function SaleDetailPage({
         </section>
       </div>
 
-      <p className="rounded-md border border-zinc-200 px-4 py-3 text-xs text-zinc-600 dark:border-zinc-800 dark:text-zinc-400">
-        This receipt is an immutable historical snapshot. Refunds and voids are not implemented
-        in this release.
-      </p>
+      <ReturnsPanel
+        canManage={canManage}
+        canVoid={
+          canManage &&
+          returns.every((ret) => ret.status === "rejected") &&
+          drawers.some((drawer) => drawer.id === sale.shiftId)
+        }
+        currencyCode={sale.currencyCode}
+        currencyScale={sale.currencyScale}
+        drawers={drawers.map((drawer) => ({
+          id: drawer.id,
+          label: `${drawer.employeeDisplayName ?? drawer.employeeEmail ?? "open"} drawer`,
+        }))}
+        lines={sale.lines.map((line) => ({
+          id: line.id,
+          label: `${line.productName} / ${line.variantName}`,
+          quantity: line.quantity,
+        }))}
+        returns={returns}
+        saleId={sale.id}
+      />
     </main>
   );
 }

@@ -1,6 +1,7 @@
 import { and, asc, desc, eq, gte, lte, sql, type SQL } from "drizzle-orm";
 
 import { recordAuditEvent } from "@/audit/service";
+import { appendOutboxEvent } from "@/db/outbox";
 import {
   withDevice,
   withSession,
@@ -12,7 +13,9 @@ import { addMoney, compareMoney, formatMoney, roundToScale, subtractMoney } from
 import { normalizeMoney } from "@/sales/validation";
 
 import {
+  EmployeeSessionInvalidError,
   resolveCurrentEmployeeSession,
+  resolveEmployeeSession,
   type ResolvedEmployeeSession,
 } from "@/employees/session";
 
@@ -22,7 +25,7 @@ import {
  * One open shift per (tenant, store, employee) and one per (tenant, device) is enforced
  * by partial unique indexes. Expected cash is exactly:
  *
- *   opening float + cash tender amounts - change
+ *   opening float + cash tender amounts - change - cash refunds paid from this drawer
  *
  * Sales are linked to the shift; cash-in/out is not implemented and is never guessed.
  * A sale is admitted only while the shift is open. Closing takes `FOR UPDATE` while a
@@ -73,6 +76,7 @@ export class ShiftValidationError extends Error {
 export interface ShiftTotals {
   cashTendersTotal: string;
   changeTotal: string;
+  cashRefundsTotal: string;
   expectedCash: string;
   saleCount: number;
 }
@@ -103,6 +107,7 @@ export interface ShiftDto {
   closedAt: string | null;
   cashTendersTotal: string;
   changeTotal: string;
+  cashRefundsTotal: string;
   expectedCash: string;
   closingCountedCash: string | null;
   variance: string | null;
@@ -205,7 +210,7 @@ async function directory(db: Db, forDevice = false): Promise<Map<string, Directo
   );
 }
 
-async function totalsFor(db: Db, tenantId: string, shiftId: string, scale: number) {
+export async function totalsFor(db: Db, tenantId: string, shiftId: string, scale: number) {
   const result = await db.execute(sql`
     SELECT
       (SELECT count(*)::int FROM public.sales s
@@ -217,24 +222,26 @@ async function totalsFor(db: Db, tenantId: string, shiftId: string, scale: numbe
          JOIN public.sales s ON s.id = t.sale_id AND s.tenant_id = t.tenant_id
         WHERE s.tenant_id = ${tenantId}::uuid
           AND s.shift_id = ${shiftId}::uuid
-          AND t.tender_type = 'cash') AS cash_tenders_total
+          AND t.tender_type = 'cash') AS cash_tenders_total,
+      (SELECT coalesce(sum(r.amount), 0)::text FROM public.refunds r
+        WHERE r.tenant_id = ${tenantId}::uuid AND r.shift_id = ${shiftId}::uuid
+          AND r.refund_method = 'cash' AND r.status = 'completed') AS cash_refunds_total
   `);
   const row = (result.rows as Array<{
     sale_count: number;
     change_total: string;
     cash_tenders_total: string;
+    cash_refunds_total: string;
   }>)[0];
   const cash = money(row?.cash_tenders_total);
   const change = money(row?.change_total);
+  const refunded = money(row?.cash_refunds_total);
   return {
     saleCount: row?.sale_count ?? 0,
     cashTendersTotal: cash,
     changeTotal: change,
-    expectedCash: subtractMoney(
-      addMoney("0", cash, scale),
-      change,
-      scale,
-    ),
+    cashRefundsTotal: refunded,
+    expectedCash: subtractMoney(subtractMoney(cash, change, scale), refunded, scale),
   };
 }
 
@@ -267,6 +274,7 @@ function dto(
     closedAt: toIsoOrNull(row.closedAt),
     cashTendersTotal: totals.cashTendersTotal,
     changeTotal: totals.changeTotal,
+    cashRefundsTotal: totals.cashRefundsTotal,
     expectedCash: expected,
     closingCountedCash: counted,
     variance:
@@ -333,11 +341,62 @@ export async function openShiftWithEmployeeToken(
   });
 }
 
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+
+/**
+ * A drawer the till opened without internet, uploaded later (offline PIN, 0022).
+ * The till chose the shift id, so a retried upload returns the same drawer. The
+ * employee must have been signed in on this till (online or with an offline pass) at
+ * `openedAt`. Such drawers may overlap another open drawer; they are never refused for that.
+ */
+export async function uploadOfflineShiftWithEmployeeToken(
+  deviceTokenHash: string,
+  employeeTokenHash: string,
+  input: { shiftId: unknown; openedAt: unknown; openingFloat: unknown },
+): Promise<{ shift: ShiftDto; replay: boolean }> {
+  if (typeof input.shiftId !== "string" || !UUID.test(input.shiftId)) {
+    throw new ShiftValidationError("shiftId", "shiftId must be a UUID.");
+  }
+  const openedAt = typeof input.openedAt === "string" ? new Date(input.openedAt) : new Date(NaN);
+  const now = Date.now();
+  if (
+    Number.isNaN(openedAt.getTime()) ||
+    openedAt.getTime() > now + 10 * 60 * 1000 ||
+    openedAt.getTime() < now - 8 * 24 * 60 * 60 * 1000
+  ) {
+    throw new ShiftValidationError("openedAt", "openedAt must be a recent ISO time.");
+  }
+  const shiftId = input.shiftId.toLowerCase();
+  return withDevice(deviceTokenHash, async (db, context) => {
+    const session = await resolveEmployeeSession(db, employeeTokenHash, openedAt);
+    if (session.tenantId !== context.tenantId || session.storeId !== context.storeId) {
+      throw new EmployeeSessionInvalidError();
+    }
+    const existing = await db
+      .select()
+      .from(shifts)
+      .where(and(eq(shifts.id, shiftId), eq(shifts.tenantId, context.tenantId)))
+      .limit(1);
+    if (existing[0]) {
+      if (existing[0].deviceId !== context.deviceId || existing[0].employeeUserId !== session.userId) {
+        throw new ShiftForbiddenError("This shift id belongs to another drawer.");
+      }
+      return { shift: (await loadShift(db, context.tenantId, shiftId, true)).dto, replay: true };
+    }
+    const shift = await openShiftForSession(db, context, session, input.openingFloat, {
+      id: shiftId,
+      openedAt,
+    });
+    return { shift, replay: false };
+  });
+}
+
 async function openShiftForSession(
   db: Db,
   context: DeviceContext,
   session: ResolvedEmployeeSession,
   openingFloatRaw: unknown,
+  offline?: { id: string; openedAt: Date },
 ): Promise<ShiftDto> {
   const settingsRows = await db
     .select()
@@ -368,6 +427,7 @@ async function openShiftForSession(
         currencyCode: settings.currencyCode,
         currencyScale: settings.currencyScale,
         openingFloat,
+        ...(offline ? { id: offline.id, openedAt: offline.openedAt, openedOffline: true } : {}),
       })
       .returning();
     const shift = inserted[0];
@@ -384,15 +444,16 @@ async function openShiftForSession(
       deviceId: context.deviceId,
       metadata: { openingFloat, currencyCode: settings.currencyCode },
     });
+    await appendShiftEvent(db, shift, "shift.opened", null);
     await recordAuditEvent(db, {
       tenantId: context.tenantId,
       storeId: context.storeId,
       actorUserId: session.userId,
       actorType: "employee",
-      action: "shift.opened",
+      action: offline ? "shift.opened_offline" : "shift.opened",
       entityType: "shift",
       entityId: shift.id,
-      metadata: { openingFloat, deviceId: context.deviceId },
+      metadata: { openingFloat, deviceId: context.deviceId, ...(offline ? { uploadedAt: new Date().toISOString() } : {}) },
     });
 
     const loaded = await loadShift(db, context.tenantId, shift.id, true);
@@ -523,6 +584,7 @@ async function closeLockedShift(
     deviceId,
     metadata: { expectedCash: expected, countedCash: counted, variance, saleCount: totals.saleCount },
   });
+  await appendShiftEvent(db, updated[0], "shift.closed", actorType === "web" ? "manager" : "terminal");
   await recordAuditEvent(db, {
     tenantId,
     storeId: row.storeId,
@@ -651,6 +713,62 @@ export async function getShift(
   });
 }
 
+export interface ZReportDto {
+  shift: ShiftDto;
+  salesTotal: string;
+  discountTotal: string;
+  taxTotal: string;
+  tenders: Array<{ type: string; count: number; amount: string }>;
+  refunds: Array<{ method: string; count: number; amount: string }>;
+  /** Sales total less every refund recorded against this shift's sales. */
+  netTotal: string;
+}
+
+/** End-of-shift summary. Figures come from the shift's own sales, never a time window. */
+export async function getZReport(sessionId: string, shiftId: string): Promise<ZReportDto> {
+  return withSession(sessionId, async (db, context) => {
+    if (!SHIFT_REVIEW_ROLES.has(context.role)) {
+      throw new ShiftForbiddenError();
+    }
+    const { dto: shift } = await loadShift(db, context.tenantId, shiftId);
+    const inShift = sql`s.tenant_id = ${context.tenantId}::uuid AND s.shift_id = ${shiftId}::uuid`;
+    const totals = (
+      await db.execute(sql`
+        SELECT coalesce(sum(s.total), 0)::text AS sales,
+               coalesce(sum(s.discount_total), 0)::text AS discounts,
+               coalesce(sum(s.tax_total), 0)::text AS tax
+          FROM public.sales s WHERE ${inShift}`)
+    ).rows[0] as { sales: string; discounts: string; tax: string };
+    const tenders = (
+      await db.execute(sql`
+        SELECT t.tender_type AS type, count(*)::int AS count, sum(t.amount)::text AS amount
+          FROM public.sale_tenders t
+          JOIN public.sales s ON s.id = t.sale_id AND s.tenant_id = t.tenant_id
+         WHERE ${inShift} GROUP BY t.tender_type ORDER BY t.tender_type`)
+    ).rows as unknown as ZReportDto["tenders"];
+    const refunded = (
+      await db.execute(sql`
+        SELECT r.refund_method AS method, count(*)::int AS count, sum(r.amount)::text AS amount
+          FROM public.refunds r
+          JOIN public.sales s ON s.id = r.sale_id AND s.tenant_id = r.tenant_id
+         WHERE ${inShift} AND r.status = 'completed'
+         GROUP BY r.refund_method ORDER BY r.refund_method`)
+    ).rows as unknown as ZReportDto["refunds"];
+    return {
+      shift,
+      salesTotal: money(totals.sales),
+      discountTotal: money(totals.discounts),
+      taxTotal: money(totals.tax),
+      tenders: tenders.map((row) => ({ ...row, amount: money(row.amount) })),
+      refunds: refunded.map((row) => ({ ...row, amount: money(row.amount) })),
+      netTotal: refunded.reduce(
+        (net, row) => subtractMoney(net, row.amount, shift.currencyScale),
+        money(totals.sales),
+      ),
+    };
+  });
+}
+
 export function shiftReviewAllowed(role: string): boolean {
   return SHIFT_REVIEW_ROLES.has(role);
 }
@@ -663,4 +781,32 @@ export function shiftSessionContext(
     employeeEmail: session.email,
     employeeDisplayName: session.displayName,
   };
+}
+
+/**
+ * Lets every till in the store see who has a drawer open, and lets a till learn that a
+ * manager closed its shift from the web. Cash figures stay out of the payload.
+ */
+async function appendShiftEvent(
+  db: Db,
+  shift: typeof shifts.$inferSelect,
+  eventType: "shift.opened" | "shift.closed",
+  closedBy: "terminal" | "manager" | null,
+): Promise<void> {
+  await appendOutboxEvent(db, {
+    eventType,
+    aggregateType: "shift",
+    aggregateId: shift.id,
+    payload: {
+      v: 1,
+      shiftId: shift.id,
+      storeId: shift.storeId,
+      deviceId: shift.deviceId,
+      employeeUserId: shift.employeeUserId,
+      status: shift.status,
+      openedAt: shift.openedAt.toISOString(),
+      closedAt: shift.closedAt ? shift.closedAt.toISOString() : null,
+      closedBy,
+    },
+  });
 }

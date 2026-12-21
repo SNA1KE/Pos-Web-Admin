@@ -7,7 +7,6 @@ import {
 } from "@/devices/tokens";
 import {
   getInventorySnapshot,
-  INVENTORY_SNAPSHOT_SCHEMA_VERSION,
 } from "@/sync/service";
 
 export const runtime = "nodejs";

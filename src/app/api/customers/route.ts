@@ -1,63 +1,53 @@
-import { jsonError, jsonOk, isSameOrigin } from "@/auth/http";
-import { withSession } from "@/db/client";
+import { isSameOrigin, jsonError, jsonOk } from "@/auth/http";
 import { currentPrincipal } from "@/catalog/http";
 import { customerErrorResponse } from "@/customers/http";
-import { createCustomer, listCustomers, CustomerValidationError } from "@/customers/service";
+import { createCustomer, listCustomers } from "@/customers/service";
 import { insertCustomerSchema } from "@/customers/validation";
+import { withSession } from "@/db/client";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
+function bounded(raw: string | null, fallback: number, max: number): number {
+  const value = Number(raw ?? fallback);
+  return Number.isInteger(value) && value >= 1 ? Math.min(value, max) : fallback;
+}
+
 /** GET /api/customers — tenant customer directory with pagination and filtering. */
 export async function GET(request: Request): Promise<Response> {
   const principal = await currentPrincipal();
-  if (!principal) {
-    return jsonError("Not authenticated.", 401);
-  }
+  if (!principal) return jsonError("Not authenticated.", 401);
+  const params = new URL(request.url).searchParams;
   try {
-    const params = new URL(request.url).searchParams;
-    const { customers, total } = await withSession(principal.sessionId, (db, ctx) =>
-      listCustomers(db, ctx, {
-        search: params.get("search") ?? undefined,
-        status: params.get("status") ?? undefined,
-        page: Number(params.get("page") ?? 1),
-        pageSize: Number(params.get("pageSize") ?? 20),
-      }),
+    return jsonOk(
+      await withSession(principal.sessionId, (db, ctx) =>
+        listCustomers(db, ctx, {
+          search: params.get("search") ?? undefined,
+          status: params.get("status") ?? undefined,
+          page: bounded(params.get("page"), 1, 100_000),
+          pageSize: bounded(params.get("pageSize"), 20, 100),
+        }),
+      ),
     );
-    return jsonOk({ customers, total });
   } catch (error) {
     return customerErrorResponse(error);
   }
 }
 
-/** POST /api/customers — create a new customer. */
+/** POST /api/customers — create a customer. Owner/manager only. */
 export async function POST(request: Request): Promise<Response> {
-  if (!isSameOrigin(request)) {
-    return jsonError("Request rejected.", 403);
-  }
+  if (!isSameOrigin(request)) return jsonError("Request rejected.", 403);
   const principal = await currentPrincipal();
-  if (!principal) {
-    return jsonError("Not authenticated.", 401);
-  }
-  let body: unknown;
-  try {
-    body = await request.json();
-  } catch {
-    return jsonError("Request body must be valid JSON.", 400);
-  }
-  const validation = insertCustomerSchema.safeParse(body);
-  if (!validation.success) {
-    const field = String(validation.error.issues[0]?.path[0] ?? "form");
-    return customerErrorResponse(
-      new CustomerValidationError(
-        field,
-        validation.error.issues[0]?.message ?? "Check the customer details.",
-      ),
-    );
+  if (!principal) return jsonError("Not authenticated.", 401);
+  const parsed = insertCustomerSchema.safeParse(await request.json().catch(() => null));
+  if (!parsed.success) {
+    const issue = parsed.error.issues[0];
+    const message = issue?.message ?? "Check the customer details.";
+    return jsonError(message, 400, { [String(issue?.path[0] ?? "form")]: message });
   }
   try {
     const customer = await withSession(principal.sessionId, (db, ctx) =>
-      createCustomer(db, validation.data, ctx),
+      createCustomer(db, parsed.data, ctx),
     );
     return jsonOk({ customer }, 201);
   } catch (error) {

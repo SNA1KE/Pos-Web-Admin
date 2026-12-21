@@ -1,5 +1,5 @@
-import { pgTable, text, uuid, timestamp, numeric, boolean, index, smallint } from "drizzle-orm/pg-core";
-import { sql } from "drizzle-orm";
+import { pgTable, text, uuid, timestamp, numeric, boolean, index } from "drizzle-orm/pg-core";
+
 import { tenants } from "./tenants";
 import { stores } from "./stores";
 import { memberships } from "./auth";

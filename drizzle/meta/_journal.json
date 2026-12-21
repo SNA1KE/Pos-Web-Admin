@@ -141,6 +141,27 @@
       "when": 1793100003000,
       "tag": "0019_schema_parity",
       "breakpoints": true
+    },
+    {
+      "idx": 20,
+      "version": "7",
+      "when": 1797800000000,
+      "tag": "0020_returns_voids_repair",
+      "breakpoints": true
+    },
+    {
+      "idx": 21,
+      "version": "7",
+      "when": 1797900000000,
+      "tag": "0021_inventory_transfers",
+      "breakpoints": true
+    },
+    {
+      "idx": 22,
+      "version": "7",
+      "when": 1798000000000,
+      "tag": "0022_offline_pin",
+      "breakpoints": true
     }
   ]
 }

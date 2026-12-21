@@ -1,122 +1,95 @@
-import { jsonError, jsonOk } from "@/auth/http";
-import { withSession } from "@/db/client";
+import { isSameOrigin, jsonError, jsonOk } from "@/auth/http";
 import { getCurrentPrincipal } from "@/auth/principal";
-import { saleErrorResponse } from "@/sales/http";
-import { createReturn, completeReturn, rejectReturn, createVoid, createRefund, isSaleEligibleForReturn } from "@/sales/service";
+import {
+  completeReturn,
+  createReturn,
+  parseDisposition,
+  parseReason,
+  parseRefundMethod,
+  rejectReturn,
+  ReturnError,
+  voidSale,
+} from "@/returns/service";
+import { jsonSaleError, saleErrorResponse } from "@/sales/http";
 import { isUuid } from "@/sales/validation";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
-/** POST /api/sales/return — create a new return request */
+function uuid(value: unknown, field: string): string {
+  if (!isUuid(value)) throw new ReturnError(`${field} must be a valid id.`, 400, "RETURN_INVALID");
+  return value;
+}
+
+/**
+ * POST /api/sales/return?action=create|complete|reject|void
+ *
+ * The actor always comes from the session; the body never names who is acting.
+ */
 export async function POST(request: Request): Promise<Response> {
+  if (!isSameOrigin(request)) return jsonError("Request rejected.", 403);
   const principal = await getCurrentPrincipal();
-  if (!principal) {
-    return jsonError("Not authenticated.", 401);
+  if (!principal) return jsonError("Not authenticated.", 401);
+
+  let body: Record<string, unknown>;
+  try {
+    const parsed: unknown = await request.json();
+    if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) throw new Error();
+    body = parsed as Record<string, unknown>;
+  } catch {
+    return jsonError("Request body must be a JSON object.", 400);
   }
 
-  const url = new URL(request.url);
-  const action = url.searchParams.get("action") || "create";
-
+  const { sessionId } = principal;
+  const action = new URL(request.url).searchParams.get("action") ?? "create";
   try {
-    if (action === "create") {
-      const body = await request.json();
-
-      // Validate required fields
-      if (!body?.saleId || !body?.employeeUserId || !body?.lineIds || !body?.quantities || !body?.reason) {
-        return jsonError("saleId, employeeUserId, lineIds, quantities, and reason are required.", 400);
+    switch (action) {
+      case "create": {
+        const lines: Array<{ saleLineId?: unknown; quantity?: unknown } | null> = Array.isArray(
+          body.lines,
+        )
+          ? body.lines
+          : [];
+        const created = await createReturn(sessionId, {
+          clientReturnId: uuid(body.clientReturnId, "clientReturnId"),
+          saleId: uuid(body.saleId, "saleId"),
+          reason: parseReason(body.reason),
+          disposition: parseDisposition(body.disposition),
+          lines: lines.map((line) => ({
+            saleLineId: uuid(line?.saleLineId, "saleLineId"),
+            quantity: typeof line?.quantity === "string" ? line.quantity : "",
+          })),
+        });
+        return jsonOk({ return: created }, 201);
       }
-
-      // Validate UUIDs
-      if (!isUuid(body.saleId)) {
-        return jsonError("Invalid saleId format.", 400);
+      case "complete": {
+        const reference = typeof body.reference === "string" ? body.reference.trim() : "";
+        if (reference.length > 200) return jsonError("Reference is too long.", 400);
+        return jsonOk({
+          return: await completeReturn(sessionId, uuid(body.returnId, "returnId"), {
+            refundMethod: parseRefundMethod(body.refundMethod),
+            shiftId: body.shiftId ? uuid(body.shiftId, "shiftId") : null,
+            reference: reference || null,
+          }),
+        });
       }
-      if (!isUuid(body.employeeUserId)) {
-        return jsonError("Invalid employeeUserId format.", 400);
-      }
-      if (!Array.isArray(body.lineIds) || body.lineIds.length === 0) {
-        return jsonError("lineIds must be a non-empty array.", 400);
-      }
-      if (!Array.isArray(body.quantities) || body.quantities.length !== body.lineIds.length) {
-        return jsonError("quantities array must have the same length as lineIds.", 400);
-      }
-
-      // Check sale eligibility for return
-      const eligible = await withSession(principal.sessionId, (db, ctx) =>
-        isSaleEligibleForReturn(db, ctx.tenantId, body.saleId, body.employeeUserId),
-      );
-      if (!eligible.eligible) {
-        return jsonError(eligible.reason ?? "Sale not eligible for return.", 409, { reason: eligible.reason ?? "not_eligible" });
-      }
-
-      // Create the return
-      const result = await createReturn(principal.sessionId, {
-        saleId: body.saleId,
-        employeeUserId: body.employeeUserId,
-        lineIds: body.lineIds,
-        quantities: body.quantities,
-        reason: body.reason,
-        disposition: body.disposition,
-      });
-
-      return jsonOk({
-        return: result.return,
-        lineDtos: result.lineDtos,
-        idempotentReplay: result.idempotentReplay,
-      });
-    } else if (action === "complete") {
-      const { returnId } = await request.json();
-      if (!returnId || !isUuid(returnId)) {
-        return jsonError("returnId is required and must be a valid UUID.", 400);
-      }
-
-      const result = await completeReturn(principal.sessionId, returnId, principal.userId);
-      return jsonOk(result as unknown as Record<string, unknown>);
-    } else if (action === "reject") {
-      const { returnId, reason } = await request.json();
-      if (!returnId || !isUuid(returnId)) {
-        return jsonError("returnId is required and must be a valid UUID.", 400);
-      }
-      if (!reason) {
-        return jsonError("reason is required.", 400);
-      }
-
-      const result = await rejectReturn(principal.sessionId, returnId, principal.userId, reason);
-      return jsonOk(result as unknown as Record<string, unknown>);
-    } else if (action === "create-refund") {
-      const body = await request.json();
-      if (!body?.refundMethod || !body?.amount) {
-        return jsonError("refundMethod and amount are required.", 400);
-      }
-
-      const result = await createRefund(principal.sessionId, {
-        refundMethod: body.refundMethod,
-        amount: body.amount,
-        tenderTypeFromSale: body.tenderTypeFromSale,
-        reference: body.reference,
-        externalResult: body.externalResult,
-        returnId: body.returnId,
-        saleId: body.saleId,
-        shiftId: body.shiftId,
-        employeeUserId: principal.userId,
-      });
-
-      return jsonOk(result as unknown as Record<string, unknown>);
-    } else if (action === "create-void") {
-      const { saleId, reason } = await request.json();
-      if (!saleId || !isUuid(saleId)) {
-        return jsonError("saleId is required and must be a valid UUID.", 400);
-      }
-      if (!reason) {
-        return jsonError("reason is required.", 400);
-      }
-
-      const result = await createVoid(principal.sessionId, saleId, principal.userId, reason);
-      return jsonOk(result);
-    } else {
-      return jsonError("Unknown action. Supported actions: create, complete, reject, create-refund, create-void.", 400);
+      case "reject":
+        return jsonOk({
+          return: await rejectReturn(
+            sessionId,
+            uuid(body.returnId, "returnId"),
+            parseReason(body.reason),
+          ),
+        });
+      case "void":
+        return jsonOk({
+          return: await voidSale(sessionId, uuid(body.saleId, "saleId"), parseReason(body.reason)),
+        });
+      default:
+        return jsonError("Unknown action.", 400);
     }
   } catch (error) {
+    if (error instanceof ReturnError) return jsonSaleError(error.message, error.status, error.code);
     return saleErrorResponse(error);
   }
 }

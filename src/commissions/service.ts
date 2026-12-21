@@ -1,9 +1,9 @@
 import { eq, and, desc } from "drizzle-orm";
-import { sql } from "drizzle-orm";
+
 import type { Db } from "@/db/client";
 import { commissionRules, commissionRecords, tipRecords } from "@/db/schema/commissions";
-import { sales } from "@/db/schema/sales";
-import { tenants } from "@/db/schema/tenants";
+
+
 import { recordAuditEvent } from "@/audit/service";
 
 export class CommissionRuleNotFoundError extends Error {
@@ -69,17 +69,19 @@ export async function listCommissionRecords(
   tenantId: string,
   filters?: { employeeUserId?: string; storeId?: string; saleId?: string }
 ): Promise<unknown[]> {
-  let query = db.select().from(commissionRecords).where(eq(commissionRecords.tenantId, tenantId)) as any;
-  if (filters?.employeeUserId) {
-    query = query.where(eq(commissionRecords.employeeUserId, filters.employeeUserId));
-  }
-  if (filters?.storeId) {
-    query = query.where(eq(commissionRecords.storeId, filters.storeId));
-  }
-  if (filters?.saleId) {
-    query = query.where(eq(commissionRecords.saleId, filters.saleId));
-  }
-  return query.orderBy(desc(commissionRecords.createdAt));
+  // Every filter narrows the result; a chained .where() would replace the previous one.
+  return db
+    .select()
+    .from(commissionRecords)
+    .where(
+      and(
+        eq(commissionRecords.tenantId, tenantId),
+        filters?.employeeUserId ? eq(commissionRecords.employeeUserId, filters.employeeUserId) : undefined,
+        filters?.storeId ? eq(commissionRecords.storeId, filters.storeId) : undefined,
+        filters?.saleId ? eq(commissionRecords.saleId, filters.saleId) : undefined,
+      ),
+    )
+    .orderBy(desc(commissionRecords.createdAt));
 }
 
 export async function listTipRecords(
@@ -87,17 +89,19 @@ export async function listTipRecords(
   tenantId: string,
   filters?: { employeeUserId?: string; storeId?: string; saleId?: string }
 ): Promise<unknown[]> {
-  let query = db.select().from(tipRecords).where(eq(tipRecords.tenantId, tenantId)) as any;
-  if (filters?.employeeUserId) {
-    query = query.where(eq(tipRecords.employeeUserId, filters.employeeUserId));
-  }
-  if (filters?.storeId) {
-    query = query.where(eq(tipRecords.storeId, filters.storeId));
-  }
-  if (filters?.saleId) {
-    query = query.where(eq(tipRecords.saleId, filters.saleId));
-  }
-  return query.orderBy(desc(tipRecords.createdAt));
+  // Every filter narrows the result; a chained .where() would replace the previous one.
+  return db
+    .select()
+    .from(tipRecords)
+    .where(
+      and(
+        eq(tipRecords.tenantId, tenantId),
+        filters?.employeeUserId ? eq(tipRecords.employeeUserId, filters.employeeUserId) : undefined,
+        filters?.storeId ? eq(tipRecords.storeId, filters.storeId) : undefined,
+        filters?.saleId ? eq(tipRecords.saleId, filters.saleId) : undefined,
+      ),
+    )
+    .orderBy(desc(tipRecords.createdAt));
 }
 
 export async function accrueCommission(
@@ -158,43 +162,6 @@ export async function accrueCommission(
   }
 
   return records;
-}
-
-export async function adjustCommission(
-  db: Db,
-  originalCommissionId: string,
-  adjustmentAmount: number,
-  reason: string,
-  adjustedBy: string
-): Promise<unknown> {
-  // Find original commission
-  const originals = await db.select().from(commissionRecords).where(eq(commissionRecords.id, originalCommissionId));
-  if (originals.length === 0) return null;
-  const original = originals[0];
-
-  // Idempotency: check if already adjusted
-  const existing = await db.select().from(commissionRecords).where(
-    and(eq(commissionRecords.saleId, original.saleId), eq(commissionRecords.status, "adjusted"))
-  );
-  // Only create adjustment if not already done
-  const adjustment = await db.insert(commissionRecords).values({
-    tenantId: original.tenantId,
-    storeId: original.storeId,
-    employeeUserId: original.employeeUserId,
-    saleId: original.saleId,
-    ruleId: original.ruleId,
-    ruleVersion: original.ruleVersion,
-    baseAmount: original.baseAmount,
-    rate: original.rate,
-    commissionAmount: (-adjustmentAmount).toString(),
-    currencyCode: original.currencyCode,
-    status: "adjusted",
-    adjustedBy,
-    adjustedAt: new Date(),
-    adjustmentReason: reason,
-  }).returning();
-
-  return Array.isArray(adjustment) ? adjustment[0] : adjustment;
 }
 
 export async function recordTip(

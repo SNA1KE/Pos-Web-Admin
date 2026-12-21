@@ -138,6 +138,7 @@ suite("Phase 1 database foundation", () => {
         },
         { tablename: "inventory_balances", policyname: "tenant_isolation_inventory_balances" },
         { tablename: "inventory_movements", policyname: "tenant_isolation_inventory_movements" },
+        { tablename: "inventory_transfers", policyname: "tenant_isolation_inventory_transfers" },
         { tablename: "outbox_events", policyname: "tenant_isolation_outbox_events" },
         { tablename: "product_variants", policyname: "tenant_isolation_product_variants" },
         { tablename: "products", policyname: "tenant_isolation_products" },
@@ -597,6 +598,7 @@ suite("Phase 1 database foundation", () => {
         "outbox_events",
         "inventory_adjustments",
         "inventory_movements",
+        "inventory_transfers",
       ]) {
         await expectPgError(() => app.query(`DELETE FROM ${table}`), "42501");
       }
@@ -659,6 +661,7 @@ suite("Phase 1 database foundation", () => {
         "inventory_adjustments",
         "inventory_balances",
         "inventory_movements",
+        "inventory_transfers",
         "outbox_events",
         "product_variants",
         "products",

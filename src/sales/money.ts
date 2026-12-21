@@ -151,6 +151,17 @@ export function multiplyMoney(unitPrice: string, quantity: string, scale: number
   return formatScaled(roundHalfUp(numerator, denominator), scale);
 }
 
+/** `amount * part / whole`, HALF-UP to `scale`. Splits a stored amount without floats. */
+export function prorateMoney(amount: string, part: string, whole: string, scale: number): string {
+  const a = parseDecimal(amount);
+  const p = parseDecimal(part);
+  const w = parseDecimal(whole);
+  return formatScaled(
+    roundHalfUp(a.units * p.units * pow10(w.scale + scale), w.units * pow10(a.scale + p.scale)),
+    scale,
+  );
+}
+
 /** -1, 0 or 1 with exact decimal comparison. */
 export function compareMoney(a: string, b: string): number {
   const left = parseDecimal(a, { allowNegative: true });

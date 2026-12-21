@@ -1,5 +1,6 @@
 import { sql } from "drizzle-orm";
 import {
+  boolean,
   check,
   foreignKey,
   index,
@@ -86,6 +87,8 @@ export const employeeSessions = authSchema.table(
     expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
     revokedAt: timestamp("revoked_at", { withTimezone: true }),
     lastSeenAt: timestamp("last_seen_at", { withTimezone: true }),
+    /** Offline sign-in pass (migration 0022); never accepted for live actions. */
+    offlinePass: boolean("offline_pass").notNull().default(false),
   },
   (table) => [
     uniqueIndex("employee_sessions_token_hash_unique").on(table.tokenHash),

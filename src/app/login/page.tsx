@@ -2,7 +2,9 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useState } from "react";
+import { useEffect, useState } from "react";
+
+import { renewLogin, wasSignedIn } from "../keep-signed-in";
 
 /**
  * Minimal login screen. Credentials go to the server route, which sets httpOnly
@@ -14,6 +16,11 @@ export default function LoginPage() {
   const [password, setPassword] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [pending, setPending] = useState(false);
+
+  // Back after the laptop slept: the 30-day session is usually still good.
+  useEffect(() => {
+    if (wasSignedIn()) void renewLogin(0).then((ok) => ok && router.replace("/dashboard"));
+  }, [router]);
 
   async function onSubmit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();

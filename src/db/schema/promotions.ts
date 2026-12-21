@@ -14,7 +14,7 @@ import {
 import { customers } from "./customers";
 import { productVariants } from "./product-variants";
 import { products } from "./products";
-import { stores } from "./stores";
+
 import { tenants } from "./tenants";
 
 export const promotions = pgTable(

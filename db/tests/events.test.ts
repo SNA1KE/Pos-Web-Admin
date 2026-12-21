@@ -3,22 +3,19 @@ import { randomUUID } from "node:crypto";
 import type { Pool } from "pg";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 
-import { archiveProduct, createProduct, updateProduct } from "../../src/catalog/service";
+import { createProduct } from "../../src/catalog/service";
 import { validateProductWrite } from "../../src/catalog/validation";
 import { closePool } from "../../src/db/client";
 import { enrollDevice } from "../../src/devices/service";
-import { hashDeviceToken } from "../../src/devices/tokens";
+
 import { GET as getEventsRoute } from "../../src/app/api/sync/events/route";
-import { getCatalogChanges } from "../../src/sync/service";
+
 import {
   createOwnerPool,
   hasDatabaseConfig,
   seedBaseline,
   SESSION_A,
-  SESSION_B,
   STORE_A,
-  STORE_B,
-  TENANT_A,
 } from "./helpers";
 
 const suite = describe.skipIf(!hasDatabaseConfig);

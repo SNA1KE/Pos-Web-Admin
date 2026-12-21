@@ -1,25 +1,21 @@
-import { sql } from "drizzle-orm";
+
 import {
   bigserial,
   boolean,
-  check,
-  foreignKey,
-  index,
   integer,
   numeric,
   pgTable,
   smallint,
   text,
   timestamp,
-  uniqueIndex,
   uuid,
 } from "drizzle-orm/pg-core";
 
-import { memberships } from "./auth";
+
 import { customers } from "./customers";
-import { productVariants } from "./product-variants";
-import { products } from "./products";
-import { stores } from "./stores";
+
+
+
 import { tenants } from "./tenants";
 
 export const sales = pgTable("sales", {

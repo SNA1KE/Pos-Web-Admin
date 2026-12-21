@@ -13,6 +13,7 @@ import {
 } from "drizzle-orm/pg-core";
 
 import { memberships } from "./auth";
+import { inventoryTransfers } from "./inventory-transfers";
 import { productVariants } from "./product-variants";
 import { sales } from "./sales";
 import { stores } from "./stores";
@@ -154,9 +155,12 @@ export const inventoryMovements = pgTable(
       .references(() => tenants.id),
     storeId: uuid("store_id").notNull(),
     variantId: uuid("variant_id").notNull(),
-    /** Exactly one of adjustment_id / sale_id identifies the movement source. */
+    /** Exactly one of adjustment / sale / return / transfer identifies the movement source. */
     adjustmentId: uuid("adjustment_id"),
     saleId: uuid("sale_id"),
+    /** FK to sales_returns lives in migration 0020; declaring it here would be circular. */
+    returnId: uuid("return_id"),
+    transferId: uuid("transfer_id"),
     quantityDelta: numeric("quantity_delta").notNull(),
     quantityBefore: numeric("quantity_before").notNull(),
     quantityAfter: numeric("quantity_after").notNull(),
@@ -173,6 +177,9 @@ export const inventoryMovements = pgTable(
     uniqueIndex("inventory_movements_tenant_sale_variant_unique")
       .on(table.tenantId, table.saleId, table.variantId)
       .where(sql`${table.saleId} is not null`),
+    uniqueIndex("inventory_movements_tenant_transfer_reason_unique")
+      .on(table.tenantId, table.transferId, table.reason)
+      .where(sql`${table.transferId} is not null`),
     index("inventory_movements_tenant_store_variant_time_idx").on(
       table.tenantId,
       table.storeId,
@@ -205,6 +212,11 @@ export const inventoryMovements = pgTable(
       foreignColumns: [sales.id, sales.tenantId],
     }).onDelete("restrict"),
     foreignKey({
+      name: "inventory_movements_transfer_tenant_fk",
+      columns: [table.transferId, table.tenantId],
+      foreignColumns: [inventoryTransfers.id, inventoryTransfers.tenantId],
+    }).onDelete("restrict"),
+    foreignKey({
       name: "inventory_movements_actor_membership_fk",
       columns: [table.tenantId, table.actorUserId],
       foreignColumns: [memberships.tenantId, memberships.userId],
@@ -212,7 +224,7 @@ export const inventoryMovements = pgTable(
     check("inventory_movements_delta_nonzero_check", sql`${table.quantityDelta} <> 0`),
     check(
       "inventory_movements_single_source_check",
-      sql`((${table.adjustmentId} is not null)::int + (${table.saleId} is not null)::int) = 1`,
+      sql`num_nonnulls(${table.adjustmentId}, ${table.saleId}, ${table.returnId}, ${table.transferId}) = 1`,
     ),
     check(
       "inventory_movements_quantity_before_nonnegative_check",

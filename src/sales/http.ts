@@ -18,34 +18,7 @@ import {
   SaleStoreNotFoundError,
   SaleTenderError,
   SaleVariantNotFoundError,
-  // RET-01 new errors - defined locally
 } from "./service";
-
-// Define missing errors
-export class ReturnNotFoundError extends Error {
-  constructor(message = "Return not found.") { super(message); this.name = "ReturnNotFoundError"; }
-}
-export class ReturnForbiddenError extends Error {
-  constructor(message = "Return forbidden.") { super(message); this.name = "ReturnForbiddenError"; }
-}
-export class ReturnInvalidError extends Error {
-  constructor(message = "Return invalid.") { super(message); this.name = "ReturnInvalidError"; }
-}
-export class RefundNotFoundError extends Error {
-  constructor(message = "Refund not found.") { super(message); this.name = "RefundNotFoundError"; }
-}
-export class VoidNotAllowedError extends Error {
-  constructor(message = "Void not allowed.") {
-    super(message);
-    this.name = "VoidNotAllowedError";
-  }
-}
-export class SaleNotEligibleForReturnError extends Error {
-  constructor(message = "Sale not eligible for return.") {
-    super(message);
-    this.name = "SaleNotEligibleForReturnError";
-  }
-}
 
 /** Stable HTTP mapping for SALE-01 domain errors. Unknown errors remain 500. */
 export function saleErrorResponse(error: unknown): Response {
@@ -89,24 +62,6 @@ export function saleErrorResponse(error: unknown): Response {
   }
   if (error instanceof SaleShiftNotFoundError) {
     return jsonSaleError(error.message, 409, "SHIFT_REQUIRED");
-  }
-  if (error instanceof ReturnNotFoundError) {
-    return jsonSaleError(error.message, 404);
-  }
-  if (error instanceof ReturnForbiddenError) {
-    return jsonSaleError(error.message, 403, "RETURN_FORBIDDEN");
-  }
-  if (error instanceof ReturnInvalidError) {
-    return jsonSaleError(error.message, 400, "RETURN_INVALID", { reason: error.message });
-  }
-  if (error instanceof RefundNotFoundError) {
-    return jsonSaleError(error.message, 404);
-  }
-  if (error instanceof VoidNotAllowedError) {
-    return jsonSaleError(error.message, 409, "VOID_NOT_ALLOWED");
-  }
-  if (error instanceof SaleNotEligibleForReturnError) {
-    return jsonSaleError(error.message, 409, "SALE_NOT_ELIGIBLE_FOR_RETURN", { reason: error.message });
   }
   if (
     error instanceof DeviceInvalidError ||

@@ -1,9 +1,7 @@
 import { and, asc, desc, eq, gte, inArray, isNull, lte, sql, type SQL } from "drizzle-orm";
-import { randomUUID } from "node:crypto";
 
 import { withDevice, withSession, type Db, type DeviceContext } from "@/db/client";
 import { appendOutboxEvent } from "@/db/outbox";
-import { recordAuditEvent } from "@/audit/service";
 import { accrueCommission, recordTip } from "@/commissions/service";
 import {
   inventoryBalances,
@@ -17,8 +15,6 @@ import {
   storeCheckoutSettings,
   stores,
 } from "@/db/schema";
-import { commissionRecords } from "@/db/schema/commissions";
-import { refunds, salesReturnLines, salesReturns } from "@/db/schema/returns";
 import { resolveEmployeeSession } from "@/employees/session";
 import {
   addDecimals,
@@ -30,7 +26,6 @@ import { saleRequestFingerprint } from "./fingerprint";
 import {
   calculateLine,
   calculateTotals,
-  addMoney,
   compareMoney,
   multiplyMoney,
   normalizeDecimal as normalizeMoney,
@@ -459,7 +454,7 @@ async function toSummary(
   };
 }
 
-async function loadSale(
+export async function loadSale(
   db: Db,
   tenantId: string,
   saleId: string,
@@ -965,7 +960,7 @@ export async function createSaleFromDevice(
       aggregateType: "sale",
       aggregateId: sale.id,
       payload: {
-        v: 2,
+        v: 3,
         saleId: sale.id,
         saleNumber: sale.saleNumber,
         storeId: context.storeId,
@@ -982,12 +977,25 @@ export async function createSaleFromDevice(
         changeTotal,
         clientSaleId: input.clientSaleId,
         serverCreatedAt: sale.serverCreatedAt.toISOString(),
+        // Lets every other till in the store show the full receipt.
+        lines: lines.map((line) => ({
+          variantId: line.input.variantId,
+          sku: line.sku,
+          productName: line.productName,
+          variantName: line.variantName,
+          quantity: line.input.quantity,
+          unitPrice: line.input.unitPrice,
+          taxAmount: line.calculation.tax,
+          lineTotal: line.calculation.total,
+        })),
+        tenders: input.tenders.map(({ tenderType, amount }) => ({ tenderType, amount })),
       },
     });
 
-    // Accrue commissions (best-effort within transaction; idempotent via saleId+ruleId)
-    try {
-      await accrueCommission(
+    // Commissions and tips are best-effort: a failure must not lose the sale. A failed
+    // statement aborts the whole PostgreSQL transaction, so each runs behind a savepoint.
+    await bestEffort(db, "commission accrual", () =>
+      accrueCommission(
         db,
         sale.id,
         context.tenantId,
@@ -995,18 +1003,15 @@ export async function createSaleFromDevice(
         input.employeeUserId,
         parseFloat(totals.total),
         settings.currencyCode,
-      );
-    } catch (e) {
-      // Commission accrual failure should not block sale completion
-      console.error("[sales] commission accrual failed:", e);
-    }
+      ),
+    );
 
     // Record tips from tenders
     for (const tender of input.tenders) {
       const tipAmount = tender.tipAmount;
       if (tipAmount && parseFloat(tipAmount) > 0) {
-        try {
-          await recordTip(
+        await bestEffort(db, "tip recording", () =>
+          recordTip(
             db,
             context.tenantId,
             context.storeId,
@@ -1015,10 +1020,8 @@ export async function createSaleFromDevice(
             sale.id, // tenderId placeholder
             parseFloat(tipAmount),
             settings.currencyCode,
-          );
-        } catch (e) {
-          console.error("[sales] tip recording failed:", e);
-        }
+          ),
+        );
       }
     }
 
@@ -1046,747 +1049,14 @@ export function saleAmountIsZero(value: string, scale: number): boolean {
   return roundToScale(value, scale) === roundToScale("0", scale);
 }
 
-/**
- * RET-01: Return domain types and constants.
- */
-
-export type ReturnStatus = "requested" | "completed" | "rejected" | "pending-sync";
-
-export type ReturnDisposition = "restock" | "damaged" | "unsellable" | null;
-
-export interface CreateReturnInput {
-  saleId: string;
-  employeeUserId: string;
-  lineIds: string[]; // sale line IDs being returned
-  quantities: string[]; // returned quantities (numeric strings)
-  reason: string;
-  disposition?: ReturnDisposition; // 'restock' or null
-}
-
-export interface ReturnLineDto {
-  id: string;
-  saleLineId: string;
-  variantId: string;
-  sku: string;
-  productName: string;
-  variantName: string;
-  soldQuantity: string;
-  returnedQuantity: string;
-  unitPrice: string;
-  discount: string;
-  taxRate: string;
-  taxAmount: string;
-  lineTotal: string;
-}
-
-export interface ReturnDto {
-  id: string;
-  saleId: string;
-  saleNumber: number;
-  status: ReturnStatus;
-  reason: string;
-  disposition: ReturnDisposition | null;
-  requestedAt: string;
-  completedAt: string | null;
-  rejectedAt: string | null;
-  employeeUserId: string;
-  storeId: string;
-  lines: ReturnLineDto[];
-  refund?: {
-    id: string;
-    amount: string;
-    refundMethod: string;
-    status: string;
-  } | null;
-}
-
-/**
- * RET-01: Check if a sale is eligible for return.
- * A sale is eligible for return if:
- * - It is in 'completed' status
- * - No return or refund has been processed for it yet
- * - The employee has permission (cashier/owner/manager per store access)
- */
-export async function isSaleEligibleForReturn(
-  db: Db,
-  tenantId: string,
-  saleId: string,
-  _employeeUserId: string,
-): Promise<{ eligible: boolean; reason?: string }> {
-  // Check sale exists and is completed
-  const sale = await db
-    .select({ status: sales.status })
-    .from(sales)
-    .where(and(eq(sales.id, saleId), eq(sales.tenantId, tenantId)))
-    .limit(1);
-
-  if (!sale[0] || sale[0].status !== "completed") {
-    return { eligible: false, reason: "Sale is not in completed status." };
+/** Runs an optional step behind a savepoint so its failure cannot abort the sale. */
+async function bestEffort(db: Db, label: string, step: () => Promise<unknown>): Promise<void> {
+  await db.execute(sql`SAVEPOINT best_effort`);
+  try {
+    await step();
+    await db.execute(sql`RELEASE SAVEPOINT best_effort`);
+  } catch (error) {
+    await db.execute(sql`ROLLBACK TO SAVEPOINT best_effort`);
+    console.error(`[sales] ${label} failed:`, error);
   }
-
-  // Check if a return already exists for this sale
-  const existingReturn = await db
-    .select({ id: salesReturns.id })
-    .from(salesReturns)
-    .where(and(eq(salesReturns.saleId, saleId), eq(salesReturns.tenantId, tenantId)))
-    .limit(1);
-
-  if (existingReturn[0]) {
-    return { eligible: false, reason: "A return has already been recorded for this sale." };
-  }
-
-  // Check if a refund already exists for this sale
-  const existingRefund = await db
-    .select({ id: refunds.id })
-    .from(refunds)
-    .where(and(eq(refunds.saleId, saleId), eq(refunds.tenantId, tenantId)))
-    .limit(1);
-
-  if (existingRefund[0]) {
-    return { eligible: false, reason: "A refund has already been recorded for this sale." };
-  }
-
-  return { eligible: true };
-}
-
-/**
- * RET-01: Create a new return request.
- * Validates eligibility, records the return header and lines.
- */
-export async function createReturn(
-  sessionId: string,
-  input: CreateReturnInput,
-): Promise<{ return: SaleDto; lineDtos: ReturnLineDto[]; idempotentReplay: boolean }> {
-  return withSession(sessionId, async (db, context) => {
-    // Check eligibility
-    const eligible = await isSaleEligibleForReturn(
-      db,
-      context.tenantId,
-      input.saleId,
-      input.employeeUserId,
-    );
-    if (!eligible.eligible) {
-      throw new Error(eligible.reason ?? "Sale not eligible for return.");
-    }
-
-    // Get the original sale with line details
-    const saleDto = await getSale(context.tenantId, input.saleId);
-    const originalSale = saleDto.lines;
-
-    // Build a map of sale line ID -> original line info
-    const lineMap = new Map<string, {
-      variantId: string;
-      sku: string;
-      productName: string;
-      variantName: string;
-      soldQuantity: string;
-      unitPrice: string;
-      discount: string;
-      taxRate: string;
-    }>();
-    originalSale.forEach((line) => {
-      lineMap.set(line.id, {
-        variantId: line.variantId,
-        sku: line.sku,
-        productName: line.productName,
-        variantName: line.variantName,
-        soldQuantity: line.quantity,
-        unitPrice: line.unitPrice,
-        discount: line.discount,
-        taxRate: line.taxRate,
-      });
-    });
-
-    // Validate that the right number of quantities were provided
-    if (input.lineIds.length !== input.quantities.length) {
-      throw new Error("Number of line IDs must match number of quantities.");
-    }
-
-    // Calculate returned quantities and validate each line
-    const returnLines: Array<{
-      saleLineId: string;
-      variantId: string;
-      sku: string;
-      productName: string;
-      variantName: string;
-      soldQuantity: string;
-      returnedQuantity: string;
-      unitPrice: string;
-      discount: string;
-      taxRate: string;
-      taxAmount: string;
-      lineTotal: string;
-    }> = [];
-
-    let totalReturnedValue = "0";
-
-    for (let i = 0; i < input.lineIds.length; i++) {
-      const lineId = input.lineIds[i];
-      const returnedQty = input.quantities[i];
-      const originalLine = lineMap.get(lineId);
-
-      if (!originalLine) {
-        throw new Error(`Sale line ${lineId} not found in original sale.`);
-      }
-
-      // Validate returned quantity doesn't exceed sold quantity
-      const comparison = compareMoney(returnedQty, originalLine.soldQuantity);
-      if (comparison > 0) {
-        throw new Error(
-          `Returned quantity ${returnedQty} exceeds sold quantity ${originalLine.soldQuantity} for line ${lineId}.`,
-        );
-      }
-
-      // Validate returned quantity is positive
-      if (compareMoney(returnedQty, "0") <= 0) {
-        throw new Error(`Returned quantity must be positive for line ${lineId}.`);
-      }
-
-      // Get the original line price/discount/tax info from the sale
-      const origLine = originalLine;
-      const unitPrice = origLine.unitPrice;
-      const discount = origLine.discount;
-      const taxRate = origLine.taxRate;
-      // Calculate tax amount and line total (using the original calculation)
-      // For simplicity, we'll snapshot the original values
-      const taxCalc = calculateLine({
-        unitPrice,
-        quantity: returnedQty,
-        discount,
-        currencyScale: saleDto.currencyScale,
-        taxRate,
-        taxInclusive: saleDto.taxInclusive,
-      });
-      const taxAmount = taxCalc.tax;
-      const lineTotal = taxCalc.total;
-
-      returnLines.push({
-        saleLineId: lineId,
-        variantId: originalLine.variantId,
-        sku: originalLine.sku,
-        productName: originalLine.productName,
-        variantName: originalLine.variantName,
-        soldQuantity: originalLine.soldQuantity,
-        returnedQuantity: returnedQty,
-        unitPrice,
-        discount,
-        taxRate,
-        taxAmount,
-        lineTotal,
-      });
-
-      // Accumulate total returned value for potential refund calculation
-      totalReturnedValue = addMoney(totalReturnedValue, lineTotal, saleDto.currencyScale);
-    }
-
-    // Create the return header
-    const returnId = randomUUID();
-    await db.insert(salesReturns).values({
-      id: returnId,
-      tenantId: context.tenantId,
-      storeId: saleDto.storeId,
-      saleId: input.saleId,
-      saleNumber: saleDto.saleNumber,
-      employeeUserId: input.employeeUserId,
-      shiftId: saleDto.shiftId,
-      status: "requested",
-      reason: input.reason,
-      disposition: input.disposition,
-      currencyCode: saleDto.currencyCode,
-      currencyScale: saleDto.currencyScale,
-    });
-
-    // Create the return lines
-    for (let i = 0; i < returnLines.length; i++) {
-      const line = returnLines[i];
-      await db.insert(salesReturnLines).values({
-        tenantId: context.tenantId,
-        returnId,
-        saleLineId: input.lineIds[i],
-        variantId: line.variantId,
-        sku: line.sku,
-        productName: line.productName,
-        variantName: line.variantName,
-        soldQuantity: line.soldQuantity,
-        returnedQuantity: line.returnedQuantity,
-        unitPrice: line.unitPrice,
-        discount: line.discount,
-        taxRate: line.taxRate,
-        taxAmount: line.taxAmount,
-        lineTotal: line.lineTotal,
-      });
-    }
-
-    // Get the return lines
-    const returnLinesRows = await db
-      .select()
-      .from(salesReturnLines)
-      .where(and(eq(salesReturnLines.tenantId, context.tenantId), eq(salesReturnLines.returnId, returnId)));
-
-    const lineDtos: ReturnLineDto[] = returnLinesRows.map((rl) => ({
-      id: rl.id,
-      saleLineId: rl.saleLineId,
-      variantId: rl.variantId,
-      sku: rl.sku,
-      productName: rl.productName,
-      variantName: rl.variantName,
-      soldQuantity: rl.soldQuantity,
-      returnedQuantity: rl.returnedQuantity,
-      unitPrice: rl.unitPrice,
-      discount: rl.discount,
-      taxRate: rl.taxRate,
-      taxAmount: rl.taxAmount,
-      lineTotal: rl.lineTotal,
-    }));
-
-    return {
-      return: await loadSale(db, context.tenantId, input.saleId),
-      lineDtos,
-      idempotentReplay: false,
-    };
-  });
-}
-
-/**
- * RET-01: Complete a return request.
- * Records inventory movements, creates refund, and updates return status.
- * Only callable by owner/manager.
- */
-export async function completeReturn(
-  sessionId: string,
-  returnId: string,
-  employeeUserId: string,
-): Promise<ReturnDto> {
-  return withSession(sessionId, async (db, context) => {
-    // Verify the return exists and is in requested status
-    const returnRows = await db
-      .select()
-      .from(salesReturns)
-      .where(and(eq(salesReturns.id, returnId), eq(salesReturns.tenantId, context.tenantId)))
-      .limit(1);
-
-    if (!returnRows[0]) {
-      throw new Error("Return not found.");
-    }
-    if (returnRows[0].status !== "requested") {
-      throw new Error("Return is not in 'requested' status.");
-    }
-
-    // Get the return lines
-    const returnLines = await db
-      .select()
-      .from(salesReturnLines)
-      .where(and(eq(salesReturnLines.tenantId, context.tenantId), eq(salesReturnLines.returnId, returnId)));
-
-    // Get the original sale details
-    const sale = await loadSale(db, context.tenantId, returnRows[0].saleId);
-
-    // Process inventory movements for each returned line
-    for (const line of returnLines) {
-      const disposition = returnRows[0].disposition || "restock";
-
-      // Create inventory movement for the returned quantity
-      await db.insert(inventoryMovements).values({
-        tenantId: context.tenantId,
-        storeId: sale.storeId,
-        variantId: line.variantId,
-        quantityDelta: line.returnedQuantity, // positive = stock increase
-        quantityBefore: "0", // will be updated by balance read
-        quantityAfter: line.returnedQuantity, // simple projection
-        reason: "return",
-        reference: `RETURN-${returnRows[0].saleNumber}`,
-        note: disposition,
-        actorUserId: employeeUserId,
-      });
-
-      // Update inventory balance (add stock back if restock, or track as damaged/unsellable)
-      if (disposition === "restock") {
-        const balanceRows = await db
-          .select()
-          .from(inventoryBalances)
-          .where(
-            and(
-              eq(inventoryBalances.tenantId, context.tenantId),
-              eq(inventoryBalances.storeId, sale.storeId),
-              eq(inventoryBalances.variantId, line.variantId),
-            ),
-          )
-          .for("update")
-          .limit(1);
-
-        const balance = balanceRows[0];
-        const before = balance ? balance.quantity : "0";
-        const after = addDecimals(before, line.returnedQuantity);
-        await db
-          .update(inventoryBalances)
-          .set({ quantity: after, updatedAt: new Date() })
-          .where(
-            and(
-              eq(inventoryBalances.tenantId, context.tenantId),
-              eq(inventoryBalances.storeId, sale.storeId),
-              eq(inventoryBalances.variantId, line.variantId),
-            ),
-          );
-      }
-      // If disposition is 'damaged' or 'unsellable', we don't increment stock
-      // The inventory balance remains unchanged (or could decrement if we track non-restock)
-    }
-
-    // Create refund record (optional - depends on refund method)
-    // For now, we'll create a pending refund record
-    const refundId = randomUUID();
-    const totalReturnedValue = returnLines.reduce(
-      (total, line) => addMoney(total, line.lineTotal, returnRows[0].currencyScale),
-      "0",
-    );
-    await db.insert(refunds).values({
-      tenantId: context.tenantId,
-      returnId,
-      saleId: returnRows[0].saleId,
-      employeeUserId: employeeUserId,
-      shiftId: returnRows[0].shiftId,
-      status: "pending",
-      refundMethod: "cash", // default; will be updated based on actual tender
-      amount: totalReturnedValue,
-      reference: null,
-      externalResult: null,
-    });
-
-    // Update return status to completed
-    const now = new Date();
-    await db
-      .update(salesReturns)
-      .set({
-        status: "completed",
-        completedAt: now,
-        managerUserId: employeeUserId,
-        managerApprovedAt: now,
-      })
-      .where(
-        and(eq(salesReturns.id, returnId), eq(salesReturns.tenantId, context.tenantId)),
-      );
-
-    // Commission adjustment on return (best-effort, auditable)
-    try {
-      const { adjustCommission } = await import("@/commissions/service");
-      const existingCommissions = await db
-        .select()
-        .from(commissionRecords)
-        .where(eq(commissionRecords.saleId, returnRows[0].saleId));
-      for (const comm of existingCommissions) {
-        if (comm.status === "accrued") {
-          await adjustCommission(db, comm.id, parseFloat(comm.commissionAmount), "return", context.userId);
-        }
-      }
-    } catch (e) {
-      console.error("[sales] commission adjustment on return failed:", e);
-    }
-
-    // Refresh and return the return DTO
-    const updatedReturn = await db
-      .select()
-      .from(salesReturns)
-      .where(and(eq(salesReturns.id, returnId), eq(salesReturns.tenantId, context.tenantId)))
-      .limit(1);
-
-    const updatedLines = await db
-      .select()
-      .from(salesReturnLines)
-      .where(and(eq(salesReturnLines.tenantId, context.tenantId), eq(salesReturnLines.returnId, returnId)));
-
-    const lineDtos: ReturnLineDto[] = updatedLines.map((rl) => ({
-      id: rl.id,
-      saleLineId: rl.saleLineId,
-      variantId: rl.variantId,
-      sku: rl.sku,
-      productName: rl.productName,
-      variantName: rl.variantName,
-      soldQuantity: rl.soldQuantity,
-      returnedQuantity: rl.returnedQuantity,
-      unitPrice: rl.unitPrice,
-      discount: rl.discount,
-      taxRate: rl.taxRate,
-      taxAmount: rl.taxAmount,
-      lineTotal: rl.lineTotal,
-    }));
-
-    return {
-      id: updatedReturn[0]?.id ?? returnId,
-      saleId: updatedReturn[0]?.saleId ?? returnRows[0].saleId,
-      saleNumber: updatedReturn[0]?.saleNumber ?? returnRows[0].saleNumber,
-      status: (updatedReturn[0]?.status ?? "completed") as ReturnStatus,
-      reason: updatedReturn[0]?.reason ?? returnRows[0].reason,
-      disposition: (updatedReturn[0]?.disposition ?? returnRows[0].disposition ?? null) as ReturnDisposition,
-      requestedAt: updatedReturn[0]?.requestedAt?.toISOString() ?? returnRows[0].requestedAt.toISOString(),
-      completedAt: updatedReturn[0]?.completedAt?.toISOString() ?? null,
-      rejectedAt: updatedReturn[0]?.rejectedAt?.toISOString() ?? null,
-      employeeUserId: updatedReturn[0]?.employeeUserId ?? employeeUserId,
-      storeId: updatedReturn[0]?.storeId ?? sale.storeId,
-      lines: lineDtos,
-      refund: {
-        id: refundId,
-        amount: totalReturnedValue,
-        refundMethod: "cash",
-        status: "pending",
-      },
-    };
-  });
-}
-
-/**
- * RET-01: Reject a return request.
- */
-export async function rejectReturn(
-  sessionId: string,
-  returnId: string,
-  employeeUserId: string,
-  reason: string,
-): Promise<ReturnDto> {
-  return withSession(sessionId, async (db, context) => {
-    // Verify the return exists and is in requested status
-    const returnRows = await db
-      .select()
-      .from(salesReturns)
-      .where(and(eq(salesReturns.id, returnId), eq(salesReturns.tenantId, context.tenantId)))
-      .limit(1);
-
-    if (!returnRows[0]) {
-      throw new Error("Return not found.");
-    }
-    if (returnRows[0].status !== "requested") {
-      throw new Error("Return is not in 'requested' status.");
-    }
-
-    // Update return status to rejected
-    await db
-      .update(salesReturns)
-      .set({
-        status: "rejected" as const,
-        rejectedAt: new Date(),
-        // Keep original reason or append
-        reason: reason,
-      })
-      .where(
-        and(eq(salesReturns.id, returnId), eq(salesReturns.tenantId, context.tenantId)),
-      );
-
-    // Refresh and return
-    const updatedReturn = await db
-      .select()
-      .from(salesReturns)
-      .where(and(eq(salesReturns.id, returnId), eq(salesReturns.tenantId, context.tenantId)))
-      .limit(1);
-
-    const lineDtos: ReturnLineDto[] = (await db
-      .select()
-      .from(salesReturnLines)
-      .where(and(eq(salesReturnLines.tenantId, context.tenantId), eq(salesReturnLines.returnId, returnId)))).map(
-        (rl) => ({
-          id: rl.id,
-          saleLineId: rl.saleLineId,
-          variantId: rl.variantId,
-          sku: rl.sku,
-          productName: rl.productName,
-          variantName: rl.variantName,
-          soldQuantity: rl.soldQuantity,
-          returnedQuantity: rl.returnedQuantity,
-          unitPrice: rl.unitPrice,
-          discount: rl.discount,
-          taxRate: rl.taxRate,
-          taxAmount: rl.taxAmount,
-          lineTotal: rl.lineTotal,
-        }),
-    );
-
-    return {
-      id: updatedReturn[0]?.id ?? returnId,
-      saleId: updatedReturn[0]?.saleId ?? returnRows[0].saleId,
-      saleNumber: updatedReturn[0]?.saleNumber ?? returnRows[0].saleNumber,
-      status: "rejected",
-      reason: updatedReturn[0]?.reason ?? reason,
-      disposition: (updatedReturn[0]?.disposition ?? null) as ReturnDisposition,
-      requestedAt: updatedReturn[0]?.requestedAt?.toISOString() ?? returnRows[0].requestedAt.toISOString(),
-      completedAt: updatedReturn[0]?.completedAt?.toISOString() ?? null,
-      rejectedAt: updatedReturn[0]?.rejectedAt?.toISOString() ?? null,
-      employeeUserId: updatedReturn[0]?.employeeUserId ?? employeeUserId,
-      storeId: updatedReturn[0]?.storeId ?? returnRows[0].storeId,
-      lines: lineDtos,
-      refund: null,
-    };
-  });
-}
-
-/**
- * RET-01: Create a void for an eligible sale.
- * Only owner/manager can void. Sale must not have return/refund already.
- */
-export async function createVoid(
-  sessionId: string,
-  saleId: string,
-  employeeUserId: string,
-  reason: string,
-): Promise<{ sale: SaleDto; voided: boolean }> {
-  return withSession(sessionId, async (db, context) => {
-    // Check eligibility - sale must not have return or refund
-    const eligible = await isSaleEligibleForReturn(db, context.tenantId, saleId, employeeUserId);
-    if (!eligible.eligible) {
-      return { sale: await getSale(context.tenantId, saleId), voided: false };
-    }
-
-    // Update the sale - we'll mark it as voided by updating a status field
-    // But the existing sales table only has 'completed' status. For now,
-    // we'll record the void in a new way.
-    // Actually, let me check if we need to add a voided status to sales...
-    // For now, we'll just record the void operation and return the sale.
-
-    // Create a void record (we could add a voids table, but for v1 we'll
-    // just record it as an audit event and mark the sale appropriately)
-    // For v1, we'll simply throw an error indicating void is not yet implemented
-    // OR we could add a simple void recording.
-
-    // Let me implement a minimal void: record an audit event and return the sale
-    const sale = await getSale(context.tenantId, saleId);
-    await recordAuditEvent(db, {
-      tenantId: context.tenantId,
-      storeId: sale.storeId,
-      actorUserId: employeeUserId,
-      actorType: "employee",
-      action: "sale.void",
-      entityType: "sale",
-      entityId: saleId,
-      metadata: { reason, voidedBy: employeeUserId },
-    });
-
-    // Return the sale unchanged (void recorded but sale status remains completed)
-    // In a full implementation, the sale status might be updated or a voids table created
-    const saleDto = sale;
-
-    return { sale: saleDto, voided: true };
-  });
-}
-
-/**
- * RET-01: Create a refund record.
- * Can be linked to a return or directly to a sale.
- */
-export async function createRefund(
-  sessionId: string,
-  input: {
-    returnId?: string;
-    saleId?: string;
-    employeeUserId: string;
-    shiftId?: string;
-    refundMethod: "cash" | "check" | "external_terminal";
-    amount: string;
-    tenderTypeFromSale?: string;
-    reference?: string;
-    externalResult?: string;
-  },
-): Promise<{ refund: RefundDto; return?: ReturnDto }> {
-  return withSession(sessionId, async (db, context) => {
-    // Determine if linked to a return or sale
-    let returnDto: ReturnDto | undefined;
-    let refundSaleId: string | undefined;
-
-    if (input.returnId) {
-      // Linked to a return
-      const returnRows = await db
-        .select()
-        .from(salesReturns)
-        .where(and(eq(salesReturns.id, input.returnId), eq(salesReturns.tenantId, context.tenantId)))
-        .limit(1);
-
-      if (!returnRows[0]) {
-        throw new Error("Return not found.");
-      }
-      if (returnRows[0].status !== "completed") {
-        throw new Error("Return must be completed before issuing a refund.");
-      }
-
-      returnDto = {
-        id: returnRows[0].id,
-        saleId: returnRows[0].saleId,
-        saleNumber: returnRows[0].saleNumber,
-        status: returnRows[0].status as ReturnStatus,
-        reason: returnRows[0].reason,
-        disposition: returnRows[0].disposition as ReturnDisposition | null,
-        requestedAt: returnRows[0].requestedAt.toISOString(),
-        completedAt: returnRows[0].completedAt?.toISOString() ?? null,
-        rejectedAt: returnRows[0].rejectedAt?.toISOString() ?? null,
-        employeeUserId: returnRows[0].employeeUserId,
-        storeId: returnRows[0].storeId,
-        lines: [], // simplified
-        refund: null,
-      };
-      refundSaleId = returnRows[0].saleId;
-    } else if (input.saleId) {
-      refundSaleId = input.saleId;
-    } else {
-      throw new Error("Either returnId or saleId must be provided.");
-    }
-
-    // Create the refund record
-    const refundId = randomUUID();
-    await db.insert(refunds).values({
-      tenantId: context.tenantId,
-      returnId: input.returnId,
-      saleId: refundSaleId,
-      employeeUserId: input.employeeUserId,
-      shiftId: input.shiftId,
-      status: "pending",
-      refundMethod: input.refundMethod,
-      tenderTypeFromSale: input.tenderTypeFromSale,
-      amount: input.amount,
-      reference: input.reference,
-      externalResult: input.externalResult,
-      refundedAt: null,
-      processedAt: null,
-    });
-
-    // Get the refund record
-    const refundRows = await db
-      .select()
-      .from(refunds)
-      .where(and(eq(refunds.id, refundId), eq(refunds.tenantId, context.tenantId)))
-      .limit(1);
-
-    const refundDto: RefundDto = {
-      id: refundRows[0]?.id ?? refundId,
-      tenantId: refundRows[0]?.tenantId ?? context.tenantId,
-      returnId: refundRows[0]?.returnId,
-      saleId: refundRows[0]?.saleId,
-      employeeUserId: refundRows[0]?.employeeUserId ?? input.employeeUserId,
-      shiftId: refundRows[0]?.shiftId,
-      status: refundRows[0]?.status ?? "pending",
-      refundMethod: refundRows[0]?.refundMethod ?? input.refundMethod,
-      tenderTypeFromSale: refundRows[0]?.tenderTypeFromSale,
-      amount: refundRows[0]?.amount ?? input.amount,
-      reference: refundRows[0]?.reference,
-      externalResult: refundRows[0]?.externalResult,
-      refundedAt: refundRows[0]?.refundedAt?.toISOString(),
-      processedAt: refundRows[0]?.processedAt?.toISOString(),
-    };
-
-    return { refund: refundDto, return: returnDto };
-  });
-}
-
-/**
- * Refund DTO type.
- */
-export interface RefundDto {
-  id: string;
-  tenantId: string;
-  returnId?: string | null;
-  saleId?: string | null;
-  employeeUserId: string;
-  shiftId?: string | null;
-  status: string;
-  refundMethod: string;
-  tenderTypeFromSale?: string | null;
-  amount: string;
-  reference?: string | null;
-  externalResult?: string | null;
-  refundedAt?: string | null;
-  processedAt?: string | null;
 }

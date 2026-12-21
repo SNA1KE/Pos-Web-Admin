@@ -1,51 +1,37 @@
 import { z } from "zod";
 
-export type InsertCustomer = {
-  tenantId: string;
-  name: string;
-  email?: string;
-  phone?: string;
-  address?: string;
-  notes?: string;
+const blankToNull = (value: unknown) =>
+  typeof value === "string" && value.trim() === "" ? null : value;
+
+const fields = {
+  name: z.string().trim().min(1, "Name is required.").max(200, "Name is too long."),
+  email: z.preprocess(
+    blankToNull,
+    z.string().trim().max(320).email("Enter a valid email address.").nullable(),
+  ),
+  phone: z.preprocess(
+    blankToNull,
+    z
+      .string()
+      .trim()
+      .regex(/^[0-9+\s\-()]{7,20}$/, "Enter a valid phone number.")
+      .nullable(),
+  ),
+  address: z.preprocess(blankToNull, z.string().trim().max(500).nullable()),
+  notes: z.preprocess(
+    blankToNull,
+    z.string().trim().max(500, "Notes must be at most 500 characters.").nullable(),
+  ),
 };
 
-export type UpdateCustomer = {
-  name?: string;
-  email?: string;
-  phone?: string;
-  address?: string;
-  notes?: string;
-  status?: "active" | "archived";
-};
-
+// The tenant always comes from the session, so it is deliberately not a field here.
 export const insertCustomerSchema = z.object({
-  tenantId: z.string().uuid(),
-  name: z.string().min(1, "Name is required"),
-  email: z.string().email("Invalid email format").optional(),
-  phone: z.string().regex(/^[0-9+\s\-()]{7,20}$/, "Invalid phone format").optional(),
-  address: z.string().optional(),
-  notes: z.string().max(500, "Notes must be at most 500 characters").optional(),
+  ...fields,
+  email: fields.email.optional(),
+  phone: fields.phone.optional(),
+  address: fields.address.optional(),
+  notes: fields.notes.optional(),
 });
+export const updateCustomerSchema = insertCustomerSchema.partial();
 
-export const updateCustomerSchema = z.object({
-  name: z.string().min(1, "Name is required").optional(),
-  email: z.string().email("Invalid email format").optional(),
-  phone: z.string().regex(/^[0-9+\s\-()]{7,20}$/, "Invalid phone format").optional(),
-  address: z.string().optional(),
-  notes: z.string().max(500, "Notes must be at most 500 characters").optional(),
-  status: z.enum(["active", "archived"]).optional(),
-});
-
-export type CustomerDto = {
-  id: string;
-  tenantId: string;
-  name: string;
-  email?: string;
-  phone?: string;
-  address?: string;
-  notes?: string;
-  status: "active" | "archived";
-  createdAt: Date;
-  updatedAt: Date;
-  deletedAt?: Date;
-};
+export type CustomerInput = z.infer<typeof insertCustomerSchema>;

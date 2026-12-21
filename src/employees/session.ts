@@ -1,3 +1,6 @@
+import { pbkdf2, randomBytes } from "node:crypto";
+import { promisify } from "node:util";
+
 import { and, eq } from "drizzle-orm";
 import { sql } from "drizzle-orm";
 
@@ -19,9 +22,17 @@ import type { EmployeePinLoginInput } from "./validation";
  * attempt counter (atomic under a row lock), the lockout window, session issuance and
  * the "employee is assigned to this device's store" check.
  *
- * Offline PIN verification is deliberately absent. A cached PIN hash on a terminal
- * would be a materially different threat model and has not been approved.
+ * Offline PIN sign-in (OPEN-DECISIONS #11, approved 2026-12-21): a successful online
+ * login also returns an "offline pass" for this till: a second employee session that
+ * lasts OFFLINE_PASS_DAYS and a PBKDF2 verifier of the PIN (never the PIN or the
+ * Argon2 hash). The till checks the PIN against the verifier only when it has no
+ * internet. Passes are accepted for uploads (sales, drawers opened offline) at the
+ * time they were made, never for live actions such as closing a drawer.
  */
+
+export const OFFLINE_PASS_DAYS = 7;
+export const OFFLINE_PIN_ITERATIONS = 100_000;
+const pbkdf2Async = promisify(pbkdf2);
 
 export const EMPLOYEE_PIN_MAX_ATTEMPTS = 5;
 export const EMPLOYEE_PIN_LOCK_SECONDS = 5 * 60;
@@ -73,6 +84,7 @@ export interface ResolvedEmployeeSession {
   displayName: string | null;
   expiresAt: string;
   revokedAt: string | null;
+  offlinePass: boolean;
 }
 
 export interface EmployeeLoginResult {
@@ -80,6 +92,15 @@ export interface EmployeeLoginResult {
   employeeSessionToken: string;
   employeeSessionId: string;
   expiresAt: string;
+  /** Lets this till sign the employee in without internet; see the module comment. */
+  offlinePass: {
+    token: string;
+    sessionId: string;
+    expiresAt: string;
+    salt: string;
+    iterations: number;
+    verifier: string;
+  };
   employee: {
     id: string;
     email: string;
@@ -193,6 +214,21 @@ export async function loginEmployee(
       throw new EmployeeSessionInvalidError("The employee session could not be created.");
     }
 
+    const passToken = generateEmployeeSessionToken();
+    const passExpiresAt = new Date(Date.now() + OFFLINE_PASS_DAYS * 24 * 60 * 60 * 1000);
+    const passRows = await db.execute(sql`
+      SELECT auth.create_offline_pass(
+        ${input.employeeUserId}::uuid,
+        ${hashEmployeeSessionToken(passToken)},
+        ${passExpiresAt.toISOString()}::timestamptz
+      ) AS id
+    `);
+    const passSessionId = (passRows.rows as Array<{ id: string }>)[0]!.id;
+    const salt = randomBytes(16).toString("hex");
+    const verifier = (
+      await pbkdf2Async(input.pin, Buffer.from(salt, "hex"), OFFLINE_PIN_ITERATIONS, 32, "sha256")
+    ).toString("hex");
+
     await recordAuditEvent(db, {
       tenantId: context.tenantId,
       storeId: context.storeId,
@@ -213,6 +249,14 @@ export async function loginEmployee(
           ? session.expires_at
           : new Date(session.expires_at)
         ).toISOString(),
+        offlinePass: {
+          token: passToken,
+          sessionId: passSessionId,
+          expiresAt: passExpiresAt.toISOString(),
+          salt,
+          iterations: OFFLINE_PIN_ITERATIONS,
+          verifier,
+        },
         employee: {
           id: session.user_id,
           email: session.email,
@@ -244,7 +288,7 @@ export async function resolveEmployeeSession(
   }
   const result = await db.execute(sql`
     SELECT employee_session_id, membership_id, user_id, tenant_id, store_id, device_id,
-           role, email, display_name, expires_at, revoked_at
+           role, email, display_name, expires_at, revoked_at, offline_pass
       FROM auth.resolve_employee_session(${tokenHash}, ${at.toISOString()}::timestamptz)
   `);
   const row = (result.rows as Array<{
@@ -259,6 +303,7 @@ export async function resolveEmployeeSession(
     display_name: string | null;
     expires_at: Date | string;
     revoked_at: Date | string | null;
+    offline_pass: boolean;
   }>)[0];
   if (!row) {
     throw new EmployeeSessionInvalidError();
@@ -280,15 +325,20 @@ export async function resolveEmployeeSession(
     revokedAt: row.revoked_at
       ? (row.revoked_at instanceof Date ? row.revoked_at : new Date(row.revoked_at)).toISOString()
       : null,
+    offlinePass: row.offline_pass,
   };
 }
 
+/** Live actions (open or close a drawer now, sign out) need a real online sign-in. */
 export async function resolveCurrentEmployeeSession(
   db: Db,
   context: DeviceContext,
   tokenHash: string,
 ): Promise<ResolvedEmployeeSession> {
   const session = await resolveEmployeeSession(db, tokenHash, new Date());
+  if (session.offlinePass) {
+    throw new EmployeeSessionInvalidError("Sign in with your PIN while online to do this.");
+  }
   if (session.tenantId !== context.tenantId || session.storeId !== context.storeId) {
     throw new EmployeeSessionInvalidError();
   }

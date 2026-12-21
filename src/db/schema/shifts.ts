@@ -1,5 +1,6 @@
 import { sql } from "drizzle-orm";
 import {
+  boolean,
   check,
   foreignKey,
   index,
@@ -54,16 +55,19 @@ export const shifts = pgTable(
     variance: numeric("variance", { precision: 19, scale: 6 }),
     closedByUserId: uuid("closed_by_user_id"),
     closingNote: text("closing_note"),
+    /** Opened on a till without internet and uploaded later (migration 0022). */
+    openedOffline: boolean("opened_offline").notNull().default(false),
   },
   (table) => [
     uniqueIndex("shifts_id_tenant_unique").on(table.id, table.tenantId),
     // Narrow policy: one open drawer per employee/store and one per physical device.
+    // Drawers opened offline are exempt: they are uploaded later and must never be refused.
     uniqueIndex("shifts_one_open_per_employee_store")
       .on(table.tenantId, table.storeId, table.employeeUserId)
-      .where(sql`${table.status} = 'open'`),
+      .where(sql`${table.status} = 'open' AND NOT ${table.openedOffline}`),
     uniqueIndex("shifts_one_open_per_device")
       .on(table.tenantId, table.deviceId)
-      .where(sql`${table.status} = 'open'`),
+      .where(sql`${table.status} = 'open' AND NOT ${table.openedOffline}`),
     index("shifts_tenant_store_opened_idx").on(
       table.tenantId,
       table.storeId,

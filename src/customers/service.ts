@@ -1,10 +1,14 @@
-import { desc, sql } from "drizzle-orm";
+import { and, desc, eq, ilike, ne, or, sql } from "drizzle-orm";
 
-import { type Db, type SessionContext } from "@/db/client";
 import { recordAuditEvent } from "@/audit/service";
-
+import type { Db, SessionContext } from "@/db/client";
 import { customers } from "@/db/schema";
-import type { Customer, InsertCustomer } from "./types";
+
+import type { CustomerInput } from "./validation";
+
+export type Customer = typeof customers.$inferSelect;
+
+const MANAGER_ROLES = new Set(["owner", "manager"]);
 
 export class CustomerNotFoundError extends Error {
   constructor(message = "Customer not found.") {
@@ -13,277 +17,182 @@ export class CustomerNotFoundError extends Error {
   }
 }
 
-export class CustomerTenantError extends Error {
-  constructor(message = "Customer does not belong to your tenant.") {
+export class CustomerForbiddenError extends Error {
+  constructor(message = "Only an owner or manager can change customers.") {
     super(message);
-    this.name = "CustomerTenantError";
+    this.name = "CustomerForbiddenError";
   }
 }
 
 export class CustomerValidationError extends Error {
-  readonly field: string;
-
-  constructor(field: string, message: string) {
+  constructor(
+    readonly field: string,
+    message: string,
+  ) {
     super(message);
     this.name = "CustomerValidationError";
-    this.field = field;
   }
 }
 
-/** Insert a new customer (owner/manager only). */
-export async function createCustomer(db: Db, input: InsertCustomer, ctx: SessionContext): Promise<Customer> {
-  // Validate tenant scope
-  if (ctx.tenantId !== input.tenantId) {
-    throw new CustomerTenantError();
-  }
-
-  // Check for existing active customer with same email/phone in tenant
-  const existing = await db
-    .select({ id: customers.id })
-    .from(customers)
-    .where(
-      sql`${customers.tenantId} = ${ctx.tenantId} AND ${customers.status} = 'active' AND ${customers.deletedAt} IS NULL`
-    )
-    .limit(1);
-
-  if (existing.length > 0) {
-    // Check if email matches
-    if (existing[0].id && input.email && input.email === (await getCustomerEmail(db, existing[0].id))) {
-      throw new CustomerValidationError("email", "A customer with this email already exists in your tenant.");
-    }
-    // Check if phone matches
-    if (existing[0].id && input.phone && input.phone === (await getCustomerPhone(db, existing[0].id))) {
-      throw new CustomerValidationError("phone", "A customer with this phone already exists in your tenant.");
-    }
-  }
-
-  const [result] = await db
-    .insert(customers)
-    .values({
-      ...input,
-      tenantId: ctx.tenantId,
-      status: "active",
-    })
-    .returning();
-
-  // Record audit event
-  await recordAuditEvent(db, {
-    action: "customer_create",
-    entityType: "customer",
-    entityId: result.id,
-    tenantId: ctx.tenantId,
-    actorUserId: ctx.userId,
-    actorType: "web",
-    metadata: { email: input.email, phone: input.phone, role: ctx.role },
-  });
-
-  return result;
+export function canManageCustomers(role: string): boolean {
+  return MANAGER_ROLES.has(role);
 }
 
-/** Get a single customer by ID with tenant validation. */
-export async function getCustomerById(db: Db, id: string, ctx: SessionContext): Promise<Customer> {
-  // Validate tenant scope
-  const result = await db
-    .select({ id: customers.id, name: customers.name, email: customers.email, phone: customers.phone, address: customers.address, notes: customers.notes, status: customers.status, createdAt: customers.createdAt, updatedAt: customers.updatedAt, deletedAt: customers.deletedAt })
-    .from(customers)
-    .where(
-      sql`${customers.id} = ${id} AND ${customers.tenantId} = ${ctx.tenantId}`
-    )
-    .limit(1);
-
-  if (result.length === 0) {
-    throw new CustomerNotFoundError();
-  }
-
-  return result[0] as Customer;
+function requireManager(ctx: SessionContext): void {
+  if (!canManageCustomers(ctx.role)) throw new CustomerForbiddenError();
 }
 
-/** Get customer by ID without tenant validation (for internal use). */
-export async function getCustomerByIdUnsafe(db: Db, id: string): Promise<Customer | null> {
-  const result = await db
-    .select({
-      id: customers.id,
-      name: customers.name,
-      email: customers.email,
-      phone: customers.phone,
-      address: customers.address,
-      notes: customers.notes,
-      status: customers.status,
-      createdAt: customers.createdAt,
-      updatedAt: customers.updatedAt,
-      deletedAt: customers.deletedAt,
-    })
-    .from(customers)
-    .where(sql`${customers.id} = ${id}`)
-    .limit(1);
-
-  return result.length > 0 ? (result[0] as unknown as Customer) : null;
-}
-
-/** Update a customer (owner/manager only). */
-export async function updateCustomer(db: Db, id: string, input: Partial<InsertCustomer>, ctx: SessionContext): Promise<Customer> {
-  // First validate the customer exists and belongs to tenant
-  await getCustomerById(db, id, ctx);
-
-  // Check for conflicting email/phone if being updated
-  if (input.email || input.phone) {
-    const existing = await db
+/** Email and phone are unique among a tenant's active customers. */
+async function requireUnique(
+  db: Db,
+  ctx: SessionContext,
+  input: { email?: string | null; phone?: string | null },
+  exceptId?: string,
+): Promise<void> {
+  // Serialize per tenant: the check below is not backed by a unique index.
+  await db.execute(
+    sql`select pg_advisory_xact_lock(hashtextextended(${`${ctx.tenantId}:customers`}, 0))`,
+  );
+  for (const field of ["email", "phone"] as const) {
+    const value = input[field];
+    if (!value) continue;
+    const clash = await db
       .select({ id: customers.id })
       .from(customers)
       .where(
-        sql`${customers.tenantId} = ${ctx.tenantId} AND ${customers.status} = 'active' AND ${customers.deletedAt} IS NULL AND ${customers.id} != ${id}`
-      );
-
-    if (input.email) {
-      for (const row of existing) {
-        const customer = await getCustomerByIdUnsafe(db, row.id);
-        if (customer && customer.email === input.email) {
-          throw new CustomerValidationError("email", "Another customer in your tenant already has this email.");
-        }
-      }
-    }
-    if (input.phone) {
-      for (const row of existing) {
-        const customer = await getCustomerByIdUnsafe(db, row.id);
-        if (customer && customer.phone === input.phone) {
-          throw new CustomerValidationError("phone", "Another customer in your tenant already has this phone.");
-        }
-      }
+        and(
+          eq(customers.tenantId, ctx.tenantId),
+          eq(customers.status, "active"),
+          sql`lower(${customers[field]}) = lower(${value})`,
+          exceptId ? ne(customers.id, exceptId) : undefined,
+        ),
+      )
+      .limit(1);
+    if (clash[0]) {
+      throw new CustomerValidationError(field, `Another customer already uses this ${field}.`);
     }
   }
+}
 
-  const result = await db
+async function audit(
+  db: Db,
+  ctx: SessionContext,
+  action: string,
+  id: string,
+  fields: string[] = [],
+): Promise<void> {
+  // Audit rows are append-only, so they hold field names, never personal data that a
+  // later anonymization request would have to erase.
+  await recordAuditEvent(db, {
+    action,
+    entityType: "customer",
+    entityId: id,
+    tenantId: ctx.tenantId,
+    actorUserId: ctx.userId,
+    actorType: "web",
+    metadata: { role: ctx.role, fields },
+  });
+}
+
+const owned = (ctx: SessionContext, id: string) =>
+  and(eq(customers.id, id), eq(customers.tenantId, ctx.tenantId));
+
+export async function createCustomer(
+  db: Db,
+  input: CustomerInput,
+  ctx: SessionContext,
+): Promise<Customer> {
+  requireManager(ctx);
+  await requireUnique(db, ctx, input);
+  const [created] = await db
+    .insert(customers)
+    .values({ ...input, tenantId: ctx.tenantId })
+    .returning();
+  await audit(db, ctx, "customer_create", created!.id);
+  return created!;
+}
+
+export async function getCustomerById(
+  db: Db,
+  id: string,
+  ctx: SessionContext,
+): Promise<Customer> {
+  const [found] = await db.select().from(customers).where(owned(ctx, id)).limit(1);
+  if (!found) throw new CustomerNotFoundError();
+  return found;
+}
+
+export async function updateCustomer(
+  db: Db,
+  id: string,
+  input: Partial<CustomerInput>,
+  ctx: SessionContext,
+): Promise<Customer> {
+  requireManager(ctx);
+  await getCustomerById(db, id, ctx);
+  await requireUnique(db, ctx, input, id);
+  const [updated] = await db
+    .update(customers)
+    .set({ ...input, updatedAt: new Date() })
+    .where(owned(ctx, id))
+    .returning();
+  await audit(db, ctx, "customer_update", id, Object.keys(input));
+  return updated!;
+}
+
+/** Archiving hides a customer; past sales keep their reference. */
+export async function setCustomerArchived(
+  db: Db,
+  id: string,
+  archived: boolean,
+  ctx: SessionContext,
+): Promise<Customer> {
+  requireManager(ctx);
+  const current = await getCustomerById(db, id, ctx);
+  if (!archived) await requireUnique(db, ctx, current, id);
+  const now = new Date();
+  const [updated] = await db
     .update(customers)
     .set({
-      ...input,
-      updatedAt: new Date(),
+      status: archived ? "archived" : "active",
+      deletedAt: archived ? now : null,
+      updatedAt: now,
     })
-    .where(sql`${customers.id} = ${id}`)
+    .where(owned(ctx, id))
     .returning();
-
-  if (result.length === 0) {
-    throw new CustomerNotFoundError();
-  }
-
-  // Record audit event
-  await recordAuditEvent(db, {
-    action: "customer_update",
-    entityType: "customer",
-    entityId: result[0].id,
-    tenantId: ctx.tenantId,
-    actorUserId: ctx.userId,
-    actorType: "web",
-    metadata: { email: input.email, phone: input.phone, role: ctx.role },
-  });
-
-  return result[0] as Customer;
+  await audit(db, ctx, archived ? "customer_archive" : "customer_restore", id);
+  return updated!;
 }
 
-/** Archive a customer (soft delete). Only owner/manager can archive. */
-export async function archiveCustomer(db: Db, id: string, ctx: SessionContext): Promise<Customer> {
-  // Validate the customer exists and belongs to tenant
-  const customer = await getCustomerById(db, id, ctx);
-
-  // Cannot archive if there are sales associated (preserve historical sales)
-  // Check via count - we just archive; the sales remain with the customer reference
-  // But we prevent archiving if it would lose the customer-reference on sales
-
-  const result = await db
-    .update(customers)
-    .set({ status: "archived", deletedAt: new Date(), updatedAt: new Date() })
-    .where(sql`${customers.id} = ${id}`)
-    .returning();
-
-  if (result.length === 0) {
-    throw new CustomerNotFoundError();
-  }
-
-  // Record audit event
-  await recordAuditEvent(db, {
-    action: "customer_archive",
-    entityType: "customer",
-    entityId: result[0].id,
-    tenantId: ctx.tenantId,
-    actorUserId: ctx.userId,
-    actorType: "web",
-    metadata: { originalStatus: "active", newStatus: "archived", role: ctx.role },
-  });
-
-  return result[0] as Customer;
-}
-
-/** List customers with pagination and filtering. */
-export async function listCustomers(db: Db, ctx: SessionContext, options: {
-  page?: number;
-  pageSize?: number;
-  status?: string;
-  search?: string;
-}): Promise<{ customers: Customer[]; total: number }> {
-  const page = options.page ?? 1;
-  const pageSize = options.pageSize ?? 20;
-  const offset = (page - 1) * pageSize;
-
-  // Build WHERE clause for tenant scope
-  const whereConditions = [sql`${customers.tenantId} = ${ctx.tenantId}`];
-
-  // Filter by status if provided
-  if (options.status) {
-    whereConditions.push(sql`${customers.status} = ${options.status}`);
-  }
-
-  // Search by name, email, or phone if provided
-  if (options.search) {
-    whereConditions.push(
-      sql`${customers.name} ILIKE %${options.search}% OR ${customers.email} ILIKE %${options.search}% OR ${customers.phone} ILIKE %${options.search}%`
-    );
-  }
-
-  const whereClause = sql`${whereConditions.join(' AND ')}`;
-
-  // Count total
-  const [{ count }] = await db
-    .select({ count: sql`count(*)::int` })
+export async function listCustomers(
+  db: Db,
+  ctx: SessionContext,
+  options: { page: number; pageSize: number; status?: string; search?: string },
+): Promise<{ customers: Customer[]; total: number }> {
+  const term = options.search?.trim();
+  // Escape LIKE wildcards so a search for "50%" means those characters.
+  const pattern = term ? `%${term.replace(/[\\%_]/g, "\\$&")}%` : null;
+  const where = and(
+    eq(customers.tenantId, ctx.tenantId),
+    options.status ? eq(customers.status, options.status) : undefined,
+    pattern
+      ? or(
+          ilike(customers.name, pattern),
+          ilike(customers.email, pattern),
+          ilike(customers.phone, pattern),
+        )
+      : undefined,
+  );
+  const [{ total }] = await db
+    .select({ total: sql<number>`count(*)::int` })
     .from(customers)
-    .where(whereClause);
-
-  // Get customers
-  const data = await db
-    .select({
-      id: customers.id,
-      name: customers.name,
-      email: customers.email,
-      phone: customers.phone,
-      address: customers.address,
-      notes: customers.notes,
-      status: customers.status,
-      createdAt: customers.createdAt,
-      updatedAt: customers.updatedAt,
-    })
+    .where(where);
+  const rows = await db
+    .select()
     .from(customers)
-    .where(whereClause)
-    .orderBy(desc(customers.createdAt))
-    .limit(pageSize)
-    .offset(offset);
-
-  return { customers: data as Customer[], total: Number(count) };
-}
-
-/** Get customer email by ID (internal helper). */
-async function getCustomerEmail(db: Db, id: string): Promise<string | null> {
-  const [result] = await db
-    .select({ email: customers.email })
-    .from(customers)
-    .where(sql`${customers.id} = ${id}`)
-    .limit(1);
-  return result?.email ?? null;
-}
-
-/** Get customer phone by ID (internal helper). */
-async function getCustomerPhone(db: Db, id: string): Promise<string | null> {
-  const [result] = await db
-    .select({ phone: customers.phone })
-    .from(customers)
-    .where(sql`${customers.id} = ${id}`)
-    .limit(1);
-  return result?.phone ?? null;
+    .where(where)
+    .orderBy(desc(customers.createdAt), desc(customers.id))
+    .limit(options.pageSize)
+    .offset((options.page - 1) * options.pageSize);
+  return { customers: rows, total };
 }

@@ -1,7 +1,7 @@
 import { jsonError, jsonOk, isSameOrigin } from "@/auth/http";
 import { getClientIp } from "@/api/helpers";
 import { checkRateLimitAsync } from "@/api/rate-limiter";
-import { hashPassword } from "@/auth/password";
+
 import {
   authenticateSupport,
   createSupportSessionToken,
@@ -29,7 +29,7 @@ export async function POST(request: Request): Promise<Response> {
     return jsonError("Invalid request.", 401);
   }
 
-  const { email, password } = (body as any) || {};
+  const { email, password } = (body ?? {}) as { email?: string; password?: string };
   if (!email || !password) {
     return jsonError("Invalid credentials.", 401);
   }

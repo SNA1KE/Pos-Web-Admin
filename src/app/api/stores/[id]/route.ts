@@ -1,80 +1,77 @@
-import { jsonError, jsonOk } from "@/auth/http";
-import { currentPrincipal } from "@/catalog/http";
+import { and, eq, isNull } from "drizzle-orm";
+
+import { recordAuditEvent } from "@/audit/service";
+import { isSameOrigin, jsonError, jsonOk } from "@/auth/http";
+import { catalogErrorResponse, currentPrincipal } from "@/catalog/http";
 import { withSession } from "@/db/client";
 import { stores } from "@/db/schema";
-import { sql } from "drizzle-orm";
-import { z } from "zod";
+import { isUuid } from "@/inventory/validation";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
-const storeUpdateSchema = z.object({
-  name: z.string().min(1).max(200).optional(),
-  active: z.boolean().optional(),
-});
+type Params = { params: Promise<{ id: string }> };
 
-export async function GET(
-  request: Request,
-  { params }: { params: Promise<{ id: string }> }
-): Promise<Response> {
+export async function GET(_request: Request, { params }: Params): Promise<Response> {
   const { id } = await params;
   const principal = await currentPrincipal();
-  if (!principal) {
-    return jsonError("Not authenticated.", 401);
-  }
+  if (!principal) return jsonError("Not authenticated.", 401);
+  if (!isUuid(id)) return jsonError("Store not found.", 404);
   try {
-    const result = await withSession(principal.sessionId, async (db, ctx) => {
-      const [store] = await db
+    const store = await withSession(principal.sessionId, async (db, ctx) => {
+      const rows = await db
         .select()
         .from(stores)
-        .where(sql`${stores.id} = ${id} AND ${stores.tenantId} = ${ctx.tenantId}`)
+        .where(and(eq(stores.id, id), eq(stores.tenantId, ctx.tenantId), isNull(stores.deletedAt)))
         .limit(1);
-      if (!store) throw new Error("Store not found");
-      return store;
+      return rows[0];
     });
-    return jsonOk({ store: result });
-  } catch (error: any) {
-    return jsonError(error.message || "Failed to fetch store.", 404);
+    return store ? jsonOk({ store }) : jsonError("Store not found.", 404);
+  } catch (error) {
+    return catalogErrorResponse(error);
   }
 }
 
-export async function PUT(
-  request: Request,
-  { params }: { params: Promise<{ id: string }> }
-): Promise<Response> {
+/** PUT /api/stores/:id `{name}` — rename. Owner only. */
+export async function PUT(request: Request, { params }: Params): Promise<Response> {
+  if (!isSameOrigin(request)) return jsonError("Request rejected.", 403);
   const { id } = await params;
   const principal = await currentPrincipal();
-  if (!principal) {
-    return jsonError("Not authenticated.", 401);
-  }
-  if (principal.role !== "owner" && principal.role !== "manager") {
-    return jsonError("Not authorized.", 403);
-  }
-  let body: unknown;
-  try {
-    body = await request.json();
-  } catch {
-    return jsonError("Request body must be valid JSON.", 400);
-  }
-  const validation = storeUpdateSchema.safeParse(body);
-  if (!validation.success) {
-    return jsonError("Invalid store data.", 400);
+  if (!principal) return jsonError("Not authenticated.", 401);
+  if (principal.role !== "owner") return jsonError("Only the owner can rename a store.", 403);
+  if (!isUuid(id)) return jsonError("Store not found.", 404);
+  const body = (await request.json().catch(() => null)) as { name?: unknown } | null;
+  const name = typeof body?.name === "string" ? body.name.trim() : "";
+  if (name.length < 1 || name.length > 200) {
+    return jsonError("Enter a store name of 1 to 200 characters.", 400);
   }
   try {
-    const result = await withSession(principal.sessionId, async (db, ctx) => {
-      const [store] = await db
-        .update(stores)
-        .set({
-          ...validation.data,
-          updatedAt: new Date(),
-        })
-        .where(sql`${stores.id} = ${id} AND ${stores.tenantId} = ${ctx.tenantId}`)
-        .returning();
-      if (!store) throw new Error("Store not found");
-      return store;
+    const store = await withSession(principal.sessionId, async (db, ctx) => {
+      const updated = (
+        await db
+          .update(stores)
+          .set({ name, updatedAt: new Date() })
+          .where(
+            and(eq(stores.id, id), eq(stores.tenantId, ctx.tenantId), isNull(stores.deletedAt)),
+          )
+          .returning()
+      )[0];
+      if (updated) {
+        await recordAuditEvent(db, {
+          tenantId: ctx.tenantId,
+          storeId: id,
+          actorUserId: ctx.userId,
+          actorType: "web",
+          action: "store.renamed",
+          entityType: "store",
+          entityId: id,
+          metadata: { name },
+        });
+      }
+      return updated;
     });
-    return jsonOk({ store: result });
-  } catch (error: any) {
-    return jsonError(error.message || "Failed to update store.", 400);
+    return store ? jsonOk({ store }) : jsonError("Store not found.", 404);
+  } catch (error) {
+    return catalogErrorResponse(error);
   }
 }

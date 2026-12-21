@@ -182,7 +182,7 @@ export async function lookupTenants(
 export async function getTenantDiagnostics(
   db: Db,
   tenantId: string
-): Promise<any> {
+): Promise<Record<string, unknown>> {
   const tenant = await db
     .select()
     .from(tenants)

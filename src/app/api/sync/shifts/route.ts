@@ -7,14 +7,19 @@ import {
 import { employeeErrorResponse } from "@/employees/http";
 import { extractEmployeeSessionToken, hashEmployeeSessionToken } from "@/employees/tokens";
 import { shiftErrorResponse } from "@/shifts/http";
-import { getCurrentShiftWithEmployeeToken, openShiftWithEmployeeToken } from "@/shifts/service";
+import {
+  getCurrentShiftWithEmployeeToken,
+  openShiftWithEmployeeToken,
+  uploadOfflineShiftWithEmployeeToken,
+} from "@/shifts/service";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
 /**
  * GET /api/sync/shifts — current open shift on this device.
- * POST /api/sync/shifts — open a shift with an opening float.
+ * POST /api/sync/shifts — open a shift with an opening float. With `shiftId` and `openedAt`
+ *   it uploads a drawer the till opened without internet (idempotent by shiftId; 200 on replay).
  *
  * The employee session must belong to this device/store and the employee must still be
  * assigned. One open shift per device and per employee/store is enforced in PostgreSQL.
@@ -51,8 +56,20 @@ export async function POST(request: Request): Promise<Response> {
   if (!body || typeof body !== "object") {
     return jsonError("Request body must be an object.", 400);
   }
-  const openingFloat = (body as { openingFloat?: unknown }).openingFloat;
+  const { openingFloat, shiftId, openedAt } = body as {
+    openingFloat?: unknown;
+    shiftId?: unknown;
+    openedAt?: unknown;
+  };
   try {
+    if (shiftId !== undefined || openedAt !== undefined) {
+      const result = await uploadOfflineShiftWithEmployeeToken(
+        hashDeviceToken(deviceToken),
+        hashEmployeeSessionToken(employeeToken),
+        { shiftId, openedAt, openingFloat },
+      );
+      return jsonOk({ shift: result.shift }, result.replay ? 200 : 201);
+    }
     const shift = await openShiftWithEmployeeToken(
       hashDeviceToken(deviceToken),
       hashEmployeeSessionToken(employeeToken),

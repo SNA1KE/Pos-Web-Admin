@@ -1,11 +1,9 @@
 import { sql } from "drizzle-orm";
 import {
   bigserial,
-  boolean,
   check,
   foreignKey,
   index,
-  integer,
   numeric,
   pgTable,
   smallint,
@@ -17,14 +15,14 @@ import {
 
 import { saleLines } from "./sales";
 import { memberships } from "./auth";
-import { productVariants } from "./product-variants";
+
 import { sales } from "./sales";
 import { stores } from "./stores";
 import { tenants } from "./tenants";
 
 /**
  * RET-01: sales_returns - return header records.
- * Tenant-isolated via RLS. pos_app has SELECT, INSERT only (append-only).
+ * Tenant-isolated via RLS. pos_app may insert, and may update decision columns only.
  */
 export const salesReturns = pgTable(
   "sales_returns",
@@ -38,6 +36,8 @@ export const salesReturns = pgTable(
     saleNumber: bigserial("sale_number", { mode: "number" }).notNull(),
     employeeUserId: uuid("employee_user_id").notNull(),
     shiftId: uuid("shift_id"),
+    /** A void is a completed return of every line. */
+    kind: text("kind").notNull().default("return"),
     status: text("status").notNull().default("requested"),
     reason: text("reason").notNull(),
     disposition: text("disposition"), // 'restock' | 'damaged' | 'unsellable' | null
@@ -67,6 +67,10 @@ export const salesReturns = pgTable(
       columns: [table.saleId, table.tenantId],
       foreignColumns: [sales.id, sales.tenantId],
     }).onDelete("restrict"),
+    uniqueIndex("sales_returns_one_void_per_sale")
+      .on(table.tenantId, table.saleId)
+      .where(sql`${table.kind} = 'void'`),
+    check("sales_returns_kind_check", sql`${table.kind} in ('return', 'void')`),
     check("sales_returns_status_check", sql`${table.status} in ('requested', 'completed', 'rejected', 'pending-sync')`),
     check(
       "sales_returns_reason_length_check",
@@ -110,12 +114,12 @@ export const salesReturnLines = pgTable(
     index("sales_return_lines_sale_line_idx").on(table.tenantId, table.saleLineId),
     foreignKey({
       name: "sales_return_lines_return_fk",
-      columns: [table.tenantId, table.returnId],
-      foreignColumns: [salesReturns.tenantId, salesReturns.id],
+      columns: [table.returnId, table.tenantId],
+      foreignColumns: [salesReturns.id, salesReturns.tenantId],
     }).onDelete("cascade"),
     foreignKey({
       name: "sales_return_lines_sale_line_fk",
-      columns: [table.tenantId, table.saleLineId],
+      columns: [table.saleLineId, table.tenantId],
       foreignColumns: [saleLines.id, saleLines.tenantId],
     }).onDelete("restrict"),
     check("sales_return_lines_quantity_check", sql`${table.returnedQuantity} > 0`),
@@ -169,6 +173,7 @@ export const refunds = pgTable(
       columns: [table.saleId, table.tenantId],
       foreignColumns: [sales.id, sales.tenantId],
     }).onDelete("restrict"),
+    check("refunds_amount_positive_check", sql`${table.amount} > 0`),
     check("refunds_status_check", sql`${table.status} in ('pending', 'completed', 'rejected', 'failed')`),
     check(
       "refunds_refundMethod_check",

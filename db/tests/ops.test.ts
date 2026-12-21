@@ -1,4 +1,4 @@
-import { randomUUID } from "node:crypto";
+import { pbkdf2Sync, randomUUID } from "node:crypto";
 
 import type { Pool } from "pg";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
@@ -39,6 +39,7 @@ import {
   ShiftClosedError,
   ShiftForbiddenError,
   ShiftValidationError,
+  uploadOfflineShiftWithEmployeeToken,
 } from "../../src/shifts/service";
 import type { SaleInput } from "../../src/sales/validation";
 import {
@@ -548,6 +549,17 @@ suite("OPS-01 employees, PINs, sessions and shifts", () => {
     const shift = await startShift(device.token, login.employeeSessionToken, "50");
     const closed = await closeShiftFromAdmin(SESSION_A, shift.id, "50", "Manager close");
     expect(closed).toMatchObject({ status: "closed", variance: "0" });
+    // Tills learn about the drawer from events: opened by the terminal, closed by a manager.
+    const events = await asOwnerWithSession(owner, SESSION_A, (client) =>
+      client.query<{ event_type: string; payload: Record<string, unknown> }>(
+        "SELECT event_type, payload FROM outbox_events WHERE aggregate_type = 'shift' ORDER BY sync_position",
+      ),
+    );
+    expect(events.rows.map((e) => [e.event_type, e.payload.status, e.payload.closedBy])).toEqual([
+      ["shift.opened", "open", null],
+      ["shift.closed", "closed", "manager"],
+    ]);
+    expect(events.rows[1].payload).not.toHaveProperty("countedCash");
 
     const cashier = await createCashier();
     await createEmployeeSession(owner, cashier.id, SESSION_CASHIER);
@@ -657,5 +669,119 @@ suite("OPS-01 employees, PINs, sessions and shifts", () => {
     const list = await listEmployees(SESSION_A);
     expect(JSON.stringify(list)).not.toContain("$argon2");
     expect(list.find((row) => row.id === cashier.id)?.pinConfigured).toBe(true);
+  });
+describe("offline PIN sign-in (0022)", () => {
+    it("issues an offline pass whose PIN check matches, and refuses it for live actions", async () => {
+      const cashier = await createCashier({ pin: "2468" });
+      const device = await makeDevice();
+      const login = await pinLogin(device.token, cashier.id, "2468");
+      const pass = login.offlinePass;
+      expect(pass.token).not.toBe(login.employeeSessionToken);
+      expect(pass.sessionId).toMatch(/^[0-9a-f-]{36}$/);
+      expect(pass.sessionId).not.toBe(login.employeeSessionId);
+      expect(new Date(pass.expiresAt).getTime()).toBeGreaterThan(Date.now() + 6 * 24 * 3600 * 1000);
+      const check = (pin: string) =>
+        pbkdf2Sync(pin, Buffer.from(pass.salt, "hex"), pass.iterations, 32, "sha256").toString("hex");
+      expect(check("2468")).toBe(pass.verifier);
+      expect(check("2469")).not.toBe(pass.verifier);
+      expect(JSON.stringify(login)).not.toContain("2468");
+
+      await expect(
+        getCurrentShiftWithEmployeeToken(hashDeviceToken(device.token), hashEmployeeSessionToken(pass.token)),
+      ).rejects.toBeInstanceOf(EmployeeSessionInvalidError);
+      await expect(
+        openShiftWithEmployeeToken(hashDeviceToken(device.token), hashEmployeeSessionToken(pass.token), "10"),
+      ).rejects.toBeInstanceOf(EmployeeSessionInvalidError);
+    });
+
+    it("keeps a pass when someone else signs in on the till, replaces it on the same employee's next sign-in", async () => {
+      await configure();
+      const cashier = await createCashier({ pin: "2468" });
+      const device = await makeDevice();
+      const first = await pinLogin(device.token, cashier.id, "2468");
+      await pinLogin(device.token); // another employee signs in on the same till
+      const upload = (token: string) =>
+        uploadOfflineShiftWithEmployeeToken(hashDeviceToken(device.token), hashEmployeeSessionToken(token), {
+          shiftId: randomUUID(),
+          openedAt: new Date().toISOString(),
+          openingFloat: "20",
+        });
+      await expect(upload(first.offlinePass.token)).resolves.toMatchObject({ replay: false });
+
+      const second = await pinLogin(device.token, cashier.id, "2468");
+      await expect(upload(first.offlinePass.token)).rejects.toBeInstanceOf(EmployeeSessionInvalidError);
+      expect(second.offlinePass.token).not.toBe(first.offlinePass.token);
+    });
+
+    it("uploads an offline drawer once, even next to another open drawer, and accepts its sales", async () => {
+      await configure();
+      const variant = await seedSellable();
+      const cashier = await createCashier({ pin: "2468" });
+      const tillA = await makeDevice();
+      const tillB = await makeDevice();
+      const online = await pinLogin(tillA.token, cashier.id, "2468");
+      await startShift(tillA.token, online.employeeSessionToken, "100"); // drawer left open on till A
+      const pass = (await pinLogin(tillB.token, cashier.id, "2468")).offlinePass;
+      const passHash = hashEmployeeSessionToken(pass.token);
+      const shiftId = randomUUID();
+      const openedAt = new Date(Date.now() + 1000).toISOString();
+      const body = { shiftId, openedAt, openingFloat: "20" };
+
+      const first = await uploadOfflineShiftWithEmployeeToken(hashDeviceToken(tillB.token), passHash, body);
+      const again = await uploadOfflineShiftWithEmployeeToken(hashDeviceToken(tillB.token), passHash, body);
+      expect(first.replay).toBe(false);
+      expect(again.replay).toBe(true);
+      expect(again.shift.id).toBe(shiftId);
+      expect(again.shift.openedAt).toBe(openedAt);
+
+      const sale = await createSaleFromDevice(
+        hashDeviceToken(tillB.token),
+        passHash,
+        saleInput(variant.id, shiftId, cashier.id),
+      );
+      expect(sale.idempotentReplay).toBe(false);
+
+      const rows = await asOwnerWithSession(owner, SESSION_A, (client) =>
+        client.query("SELECT opened_offline FROM shifts WHERE id = $1", [shiftId]),
+      );
+      expect(rows.rows[0].opened_offline).toBe(true);
+      const audit = await asOwnerWithSession(owner, SESSION_A, (client) =>
+        client.query("SELECT count(*)::int AS n FROM audit_events WHERE action = 'shift.opened_offline' AND entity_id = $1", [shiftId]),
+      );
+      expect(audit.rows[0].n).toBe(1);
+      // The same shift id from another till is refused.
+      await expect(
+        uploadOfflineShiftWithEmployeeToken(hashDeviceToken(tillA.token), hashEmployeeSessionToken(online.offlinePass.token), body),
+      ).rejects.toBeInstanceOf(ShiftForbiddenError);
+    });
+
+    it("a PIN reset cancels the pass for anything made afterwards", async () => {
+      await configure();
+      const cashier = await createCashier({ pin: "2468" });
+      const device = await makeDevice();
+      const pass = (await pinLogin(device.token, cashier.id, "2468")).offlinePass;
+      await resetEmployeePin(SESSION_A, cashier.id, "9876");
+      await expect(
+        uploadOfflineShiftWithEmployeeToken(hashDeviceToken(device.token), hashEmployeeSessionToken(pass.token), {
+          shiftId: randomUUID(),
+          openedAt: new Date().toISOString(),
+          openingFloat: "20",
+        }),
+      ).rejects.toBeInstanceOf(EmployeeSessionInvalidError);
+    });
+
+    it("rejects malformed or far-off offline drawer uploads", async () => {
+      await configure();
+      const cashier = await createCashier({ pin: "2468" });
+      const device = await makeDevice();
+      const hash = hashEmployeeSessionToken((await pinLogin(device.token, cashier.id, "2468")).offlinePass.token);
+      const up = (shiftId: unknown, openedAt: unknown) =>
+        uploadOfflineShiftWithEmployeeToken(hashDeviceToken(device.token), hash, { shiftId, openedAt, openingFloat: "1" });
+      await expect(up("nope", new Date().toISOString())).rejects.toBeInstanceOf(ShiftValidationError);
+      await expect(up(randomUUID(), "yesterday")).rejects.toBeInstanceOf(ShiftValidationError);
+      await expect(up(randomUUID(), new Date(Date.now() + 3600_000).toISOString())).rejects.toBeInstanceOf(ShiftValidationError);
+      // Before the pass existed: no sign-in covered that moment.
+      await expect(up(randomUUID(), new Date(Date.now() - 3600_000).toISOString())).rejects.toBeInstanceOf(EmployeeSessionInvalidError);
+    });
   });
 });

@@ -48,7 +48,8 @@ export async function POST(request: Request): Promise<Response> {
       return jsonError(GENERIC_AUTH_FAILURE, 401);
     }
 
+    // An outage must not look like a wrong password.
     console.error("[auth] login failed:", error);
-    return jsonError(GENERIC_AUTH_FAILURE, 401);
+    return jsonError("Sign in is unavailable right now. Please try again shortly.", 503);
   }
 }

@@ -95,7 +95,9 @@ export default async function ShiftDetailPage({
         <div className="rounded-lg border border-zinc-200 p-4 dark:border-zinc-800">
           <p className="text-xs text-zinc-500">Cash tenders</p>
           <p className="mt-1 text-lg font-medium tabular-nums">{money(shift.cashTendersTotal)}</p>
-          <p className="text-xs text-zinc-500">Change: {money(shift.changeTotal)}</p>
+          <p className="text-xs text-zinc-500">
+            Change: {money(shift.changeTotal)} · Refunds: {money(shift.cashRefundsTotal)}
+          </p>
         </div>
         <div className="rounded-lg border border-zinc-200 p-4 dark:border-zinc-800">
           <p className="text-xs text-zinc-500">Expected cash</p>

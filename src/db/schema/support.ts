@@ -1,7 +1,7 @@
-import { pgTable, text, uuid, timestamp, boolean, jsonb, index } from "drizzle-orm/pg-core";
-import { sql } from "drizzle-orm";
+import { pgTable, text, uuid, timestamp, boolean, index } from "drizzle-orm/pg-core";
+
 import { tenants } from "./tenants";
-import { stores } from "./stores";
+
 
 /**
  * Internal support users. These are SEPARATE from merchant users (auth.users).

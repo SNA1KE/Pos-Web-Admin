@@ -1,90 +1,48 @@
-/**
- * CSV parsing and generation utilities for imports/exports
- */
+/** CSV parsing and generation for catalog imports and exports. */
 
 export function parseCSV(text: string): string[][] {
   const rows: string[][] = [];
-  let currentRow: string[] = [];
-  let currentField = "";
-  let inQuotes = false;
-  let i = 0;
-  
-  while (i < text.length) {
+  let row: string[] = [];
+  let field = "";
+  let quoted = false;
+  const endRow = () => {
+    row.push(field);
+    // Skip blank lines, which spreadsheets often leave at the end.
+    if (row.some((cell) => cell.trim() !== "")) rows.push(row);
+    row = [];
+    field = "";
+  };
+
+  // Excel starts UTF-8 files with a byte order mark.
+  for (let i = text.charCodeAt(0) === 0xfeff ? 1 : 0; i < text.length; i++) {
     const char = text[i];
-    const nextChar = text[i + 1];
-    
-    if (char === '"') {
-      if (inQuotes && nextChar === '"') {
-        // Escaped quote
-        currentField += '"';
-        i += 2;
-        continue;
-      } else {
-        inQuotes = !inQuotes;
+    if (quoted) {
+      if (char !== '"') field += char;
+      else if (text[i + 1] === '"') {
+        field += '"';
         i++;
-        continue;
-      }
-    }
-    
-    if (char === ',' && !inQuotes) {
-      currentRow.push(currentField);
-      currentField = "";
-      i++;
-      continue;
-    }
-    
-    if ((char === '\n' || char === '\r') && !inQuotes) {
-      if (char === '\r' && nextChar === '\n') {
-        i += 2;
-      } else {
-        i++;
-      }
-      currentRow.push(currentField);
-      if (currentRow.length > 0 || currentRow.some(f => f.trim() !== "")) {
-        rows.push(currentRow);
-      }
-      currentRow = [];
-      currentField = "";
-      continue;
-    }
-    
-    currentField += char;
-    i++;
+      } else quoted = false;
+    } else if (char === '"') quoted = true;
+    else if (char === ",") {
+      row.push(field);
+      field = "";
+    } else if (char === "\n") endRow();
+    else if (char !== "\r") field += char;
   }
-  
-  if (currentField !== "" || currentRow.length > 0) {
-    currentRow.push(currentField);
-    if (currentRow.length > 0) {
-      rows.push(currentRow);
-    }
-  }
-  
+  if (field !== "" || row.length > 0) endRow();
   return rows;
 }
 
 export function generateCSV(rows: string[][]): string {
-  const escapeCell = (cell: string): string => {
-    if (cell === null || cell === undefined) return "";
-    const str = String(cell);
-    // Neutralize formula injection
-    if (/^[=+\-@]/.test(str)) {
-      return "'" + str.replace(/"/g, '""');
-    }
-    if (str.includes(',') || str.includes('"') || str.includes('\n') || str.includes('\r')) {
-      return '"' + str.replace(/"/g, '""') + '"';
-    }
-    return str;
+  const cell = (value: string) => {
+    // A leading quote stops spreadsheets running merchant text as a formula.
+    const safe = /^[=+\-@\t\r]/.test(value) ? `'${value}` : value;
+    return /[",\r\n]/.test(safe) ? `"${safe.replace(/"/g, '""')}"` : safe;
   };
-  
-  return rows.map(row => row.map(escapeCell).join(',')).join('\r\n') + '\r\n';
+  return rows.map((row) => `${row.map(cell).join(",")}\r\n`).join("");
 }
 
-export const PRODUCT_IMPORT_TEMPLATE = [
-  ["name", "description", "sku", "barcode", "selling_price", "cost", "category", "active"],
-  ["Example Product", "Product description", "SKU-001", "123456789012", "9.99", "5.00", "General", "true"]
-];
-
-export const OPENING_STOCK_TEMPLATE = [
-  ["store_id", "sku", "quantity", "reason", "reference"],
-  ["", "SKU-001", "100", "Opening stock", "OPENING-001"]
-];
+/** Undoes the formula guard above, so an exported file can be imported again. */
+export function unguard(value: string): string {
+  return /^'[=+\-@\t\r]/.test(value) ? value.slice(1) : value;
+}

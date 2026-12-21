@@ -1,8 +1,10 @@
 "use client";
 
+import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 
 export function SupportBanner() {
+  const router = useRouter();
   const [session, setSession] = useState<{
     targetTenant: string;
     expiresAt: string;
@@ -62,7 +64,8 @@ export function SupportBanner() {
       <button
         onClick={async () => {
           await fetch("/api/support/auth/logout", { method: "POST" });
-          window.location.href = "/support";
+          router.replace("/support");
+          router.refresh();
         }}
         style={{
           background: "white",

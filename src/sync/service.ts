@@ -156,20 +156,20 @@ export async function getInventorySnapshot(
         ),
       );
 
-    // Watermark = highest committed sync position for this tenant.
+    // Watermark = highest sync position visible to this transaction. The counter column is
+    // named next_position but holds the last position handed out (the first event gets 1).
     const counterRows = await db
       .select()
       .from(syncCounters)
       .where(eq(syncCounters.tenantId, context.tenantId))
       .limit(1);
-    const nextPos = counterRows.length > 0 ? counterRows[0].nextPosition : 0;
-    const watermark = BigInt(nextPos) - BigInt(1);
+    const watermark = BigInt(counterRows[0]?.nextPosition ?? 0);
 
     return {
       schemaVersion: INVENTORY_SNAPSHOT_SCHEMA_VERSION,
       snapshotId: randomUUID(),
       storeId: context.storeId,
-      cursorWatermark: String(watermark < BigInt(0) ? BigInt(0) : watermark),
+      cursorWatermark: String(watermark),
       balances: balances.map((b) => ({
         variantId: b.variantId,
         quantity: b.quantity,

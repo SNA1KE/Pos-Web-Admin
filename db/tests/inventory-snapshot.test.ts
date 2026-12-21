@@ -5,10 +5,11 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 
 import { closePool } from "../../src/db/client";
 import { enrollDevice } from "../../src/devices/service";
-import { hashDeviceToken } from "../../src/devices/tokens";
+
 import { recordAdjustment } from "../../src/inventory/service";
 import { GET as getSnapshotRoute } from "../../src/app/api/sync/inventory/snapshot/route";
 import {
+  asOwnerWithSession,
   createOwnerPool,
   hasDatabaseConfig,
   seedBaseline,
@@ -111,5 +112,62 @@ suite("SYNC inventory snapshot", () => {
     expect(snap.balances[0].variantId).toBe(variantId);
     expect(snap.balances[0].quantity).toBe("5");
     expect(snap.cursorWatermark).toMatch(/^\d+$/);
+  });
+
+  it("never returns stock that disagrees with the events up to its watermark, while stock changes", async () => {
+    const { createProduct } = await import("../../src/catalog/service");
+    const { validateProductWrite } = await import("../../src/catalog/validation");
+    const validation = validateProductWrite(
+      { name: "Busy product", description: null, variants: [variant()] },
+      { variantIdsRequired: false },
+    );
+    if (!validation.ok || !validation.value) throw new Error("bad input");
+    const variantId = (await createProduct(SESSION_A, validation.value)).variants[0].id;
+
+    const adjust = () =>
+      recordAdjustment(SESSION_A, {
+        storeId: STORE_A,
+        variantId,
+        direction: "increase",
+        quantity: "1",
+        reason: "restock",
+        reference: null,
+        note: null,
+        idempotencyKey: randomUUID(),
+        lowStockThreshold: null,
+      });
+    const snapshot = async () => {
+      const res = await getSnapshotRoute(
+        new Request("http://localhost/api/sync/inventory/snapshot", {
+          headers: { authorization: `Bearer ${tokenA}` },
+        }),
+      );
+      return (await res.json()) as {
+        cursorWatermark: string;
+        balances: Array<{ variantId: string; quantity: string }>;
+      };
+    };
+
+    const work: Array<Promise<unknown>> = [];
+    for (let i = 0; i < 12; i += 1) work.push(adjust(), snapshot());
+    const snaps = (await Promise.all(work)).filter(
+      (value): value is Awaited<ReturnType<typeof snapshot>> =>
+        typeof value === "object" && value !== null && "cursorWatermark" in value,
+    );
+
+    const events = await asOwnerWithSession(owner, SESSION_A, (client) => client.query<{ position: string; quantity: string }>(
+      `SELECT sync_position::text AS position, payload->>'resultingBalance' AS quantity
+         FROM outbox_events
+        WHERE event_type = 'inventory.balance_changed' AND aggregate_id = $1
+        ORDER BY sync_position`,
+      [variantId],
+    ));
+    expect(events.rows).toHaveLength(12);
+    for (const snap of snaps) {
+      const included = events.rows.filter((e) => BigInt(e.position) <= BigInt(snap.cursorWatermark));
+      const expected = included.length ? Number(included[included.length - 1].quantity) : null;
+      const actual = snap.balances.find((b) => b.variantId === variantId);
+      expect(actual ? Number(actual.quantity) : null).toBe(expected);
+    }
   });
 });

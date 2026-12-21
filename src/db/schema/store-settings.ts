@@ -72,7 +72,6 @@ export const storeSettings = pgTable(
   ],
 );
 
-export type StoreSettings = any;
 /** Simplified insert type - omit internal DB columns */
 export type InsertStoreSettings = {
   tenantId: string;

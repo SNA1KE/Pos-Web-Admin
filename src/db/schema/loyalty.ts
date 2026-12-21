@@ -4,8 +4,6 @@ import {
   boolean,
   check,
   index,
-  integer,
-  numeric,
   pgTable,
   text,
   timestamp,

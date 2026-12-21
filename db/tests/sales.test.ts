@@ -299,6 +299,34 @@ suite("SALE-01 sales and checkout configuration", () => {
     });
   });
 
+  it("keeps the sale when commission tracking fails inside the same transaction", async () => {
+    await configure();
+    const variant = await seedVariant();
+    await addStock(variant.id, "5");
+    const { token } = await makeDevice();
+    const session = await startShift({ token });
+    await asOwnerWithSession(owner, SESSION_A, (client) =>
+      client.query(
+        "INSERT INTO commission_rules (tenant_id, name, rule_type, rate, currency_code) VALUES ($1, 'All sales', 'percentage', 0.05, 'USD')",
+        [TENANT_A],
+      ),
+    );
+    // Make every commission insert fail, as a broken rule or schema drift would.
+    await owner.query("ALTER TABLE commission_records ADD CONSTRAINT test_always_fails CHECK (false) NOT VALID");
+    try {
+      const result = await createSaleFromDevice(
+        hashDeviceToken(token),
+        session.employeeHash,
+        saleInput(variant.id),
+      );
+      expect(result.sale.status).toBe("completed");
+    } finally {
+      await owner.query("ALTER TABLE commission_records DROP CONSTRAINT test_always_fails");
+    }
+    expect(await count(owner, "sales")).toBe(1);
+    expect(await count(owner, "commission_records")).toBe(0);
+  });
+
   it("records an atomic sale, snapshot, inventory movement, outbox event and receipt", async () => {
     await configure();
     const variant = await seedVariant();
@@ -362,9 +390,11 @@ suite("SALE-01 sales and checkout configuration", () => {
       ),
     );
     expect(outbox.rows[0]?.payload).toMatchObject({
-      v: 2,
+      v: 3,
       saleId: result.sale.id,
       shiftId: session.shiftId,
+      lines: [{ variantId: variant.id, sku: "ESP-250", variantName: "250 g", quantity: "2" }],
+      tenders: [{ tenderType: expect.any(String), amount: expect.any(String) }],
     });
 
     const stockRows = await asOwnerWithSession(owner, SESSION_A, async (client) =>
