@@ -1,26 +1,73 @@
 @import "tailwindcss";
 
+/* Always light: the dashboard follows the till's navy / coral / mint look. */
+@custom-variant dark (&:where(.dark, .dark *));
+
 :root {
-  --background: #ffffff;
-  --foreground: #171717;
+  --background: #f4f7f9;
+  --foreground: #0b2a3c;
 }
 
+/* Navy-tinted greys: every existing zinc-* class picks up the brand palette. */
 @theme inline {
   --color-background: var(--background);
   --color-foreground: var(--foreground);
   --font-sans: var(--font-geist-sans);
   --font-mono: var(--font-geist-mono);
-}
-
-@media (prefers-color-scheme: dark) {
-  :root {
-    --background: #0a0a0a;
-    --foreground: #ededed;
-  }
+  --color-zinc-50: #f6f9fb;
+  --color-zinc-100: #edf2f5;
+  --color-zinc-200: #e1e9ee;
+  --color-zinc-300: #c9d6de;
+  --color-zinc-400: #93a7b5;
+  --color-zinc-500: #6b8191;
+  --color-zinc-600: #4f6575;
+  --color-zinc-700: #354b5a;
+  --color-zinc-800: #1d3546;
+  --color-zinc-900: #0b2a3c;
+  --color-zinc-950: #061a26;
+  --color-coral: #ef5b45;
+  --color-mint: #2bb39a;
+  --color-mint-soft: #e3f6f0;
 }
 
 body {
   background: var(--background);
   color: var(--foreground);
-  font-family: Arial, Helvetica, sans-serif;
+  font-family: var(--font-geist-sans), Arial, Helvetica, sans-serif;
+}
+
+/* Bordered boxes become white cards on the soft grey page. */
+main .rounded-lg.border,
+main .rounded-md.border:where(table, section, form, ul, div:has(> table)) {
+  background: #ffffff;
+}
+main .rounded-lg.border {
+  border-radius: 14px;
+  box-shadow: 0 1px 2px rgb(11 42 60 / 0.04);
+}
+
+/* Inputs: white, rounded, coral focus ring. */
+main input:not([type="checkbox"]):not([type="radio"]),
+main select,
+main textarea {
+  background: #ffffff;
+  border-radius: 10px;
+}
+main input:focus-visible,
+main select:focus-visible,
+main textarea:focus-visible {
+  outline: 2px solid #ef5b45;
+  outline-offset: 1px;
+}
+
+/* Primary (dark) buttons read as coral calls to action. */
+main button.bg-zinc-900,
+main a.bg-zinc-900 {
+  background: #ef5b45;
+  color: #ffffff;
+  border-radius: 10px;
+}
+main button.bg-zinc-900:hover,
+main a.bg-zinc-900:hover {
+  background: #e04a34;
 }

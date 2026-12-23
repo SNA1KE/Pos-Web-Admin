@@ -11,7 +11,6 @@ import {
   ShiftNotFoundError,
 } from "@/shifts/service";
 
-import { LogoutButton } from "../../logout-button";
 import { ShiftCloseForm } from "./shift-close-form";
 
 export const dynamic = "force-dynamic";
@@ -83,8 +82,7 @@ export default async function ShiftDetailPage({
               {shift.status}
             </span>
           </p>
-        </div>
-        <LogoutButton />
+        </div>
       </header>
 
       <section className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">

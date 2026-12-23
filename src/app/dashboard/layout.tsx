@@ -1,10 +1,42 @@
-import { KeepSignedIn } from "../keep-signed-in";
+import { getCurrentPrincipal } from "@/auth/principal";
 
-export default function DashboardLayout({ children }: LayoutProps<"/dashboard">) {
+import { KeepSignedIn } from "../keep-signed-in";
+import { LogoutButton } from "./logout-button";
+import { NavLinks } from "./nav-links";
+import { SECTIONS } from "./sections";
+
+export default async function DashboardLayout({ children }: LayoutProps<"/dashboard">) {
+  // Pages still enforce access themselves; the layout only decides which links to show.
+  const principal = await getCurrentPrincipal();
+  const manages = principal?.role === "owner" || principal?.role === "manager";
+  const items = SECTIONS.filter((section) => manages || !section.managers).map(({ href, title }) => ({
+    href,
+    title,
+  }));
+
   return (
-    <>
+    <div className="flex min-h-screen w-full flex-col md:flex-row">
       <KeepSignedIn />
-      {children}
-    </>
+      <aside className="flex shrink-0 flex-col gap-4 bg-[#0b2a3c] px-4 py-4 text-white md:sticky md:top-0 md:h-screen md:w-60 md:gap-6 md:py-6">
+        <div className="flex items-center justify-between gap-2 px-3">
+          <div className="flex items-center gap-2">
+            <span className="h-2.5 w-2.5 rounded-full bg-[#ef5b45]" />
+            <span className="text-lg font-bold tracking-tight">POS</span>
+          </div>
+          {principal ? (
+            <span className="rounded-full bg-[#2bb39a]/20 px-2 py-0.5 text-xs font-medium capitalize text-[#e3f6f0]">
+              {principal.role}
+            </span>
+          ) : null}
+        </div>
+        {principal ? <NavLinks items={items} /> : null}
+        {principal ? (
+          <div className="px-3 md:mt-auto [&_button]:w-full [&_button]:border-white/20 [&_button]:text-white">
+            <LogoutButton />
+          </div>
+        ) : null}
+      </aside>
+      <div className="flex min-w-0 flex-1 flex-col">{children}</div>
+    </div>
   );
 }

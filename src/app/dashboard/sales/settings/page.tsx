@@ -5,7 +5,6 @@ import { getCurrentPrincipal } from "@/auth/principal";
 import { SessionInvalidError } from "@/db/client";
 import { listSaleStores } from "@/sales/service";
 
-import { LogoutButton } from "../../logout-button";
 import { CheckoutSettingsForm } from "./checkout-settings-form";
 
 export const dynamic = "force-dynamic";
@@ -56,7 +55,6 @@ export default async function CheckoutSettingsPage({
             Currency precision and tax are explicit per store. There are no built-in defaults.
           </p>
         </div>
-        <LogoutButton />
       </header>
 
       {!selected ? (

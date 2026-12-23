@@ -9,7 +9,6 @@ import { getSale, SaleNotFoundError } from "@/sales/service";
 import { isUuid } from "@/sales/validation";
 import { listShifts, shiftReviewAllowed } from "@/shifts/service";
 
-import { LogoutButton } from "../../logout-button";
 import { ReturnsPanel } from "./returns-panel";
 
 export const dynamic = "force-dynamic";
@@ -71,8 +70,7 @@ export default async function SaleDetailPage({
           <p className="text-sm text-zinc-600 dark:text-zinc-400">
             {new Date(sale.serverCreatedAt).toLocaleString()} · {sale.storeName}
           </p>
-        </div>
-        <LogoutButton />
+        </div>
       </header>
 
       <section className="grid gap-4 rounded-lg border border-zinc-200 p-5 text-sm dark:border-zinc-800 sm:grid-cols-2 lg:grid-cols-4">

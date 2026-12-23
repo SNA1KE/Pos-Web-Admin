@@ -11,7 +11,6 @@ import {
 } from "@/inventory/service";
 import { parseStockListQuery } from "@/inventory/validation";
 
-import { LogoutButton } from "../logout-button";
 
 export const dynamic = "force-dynamic";
 
@@ -51,12 +50,8 @@ export default async function InventoryPage({
       <main className="mx-auto flex w-full max-w-4xl flex-1 flex-col gap-8 px-6 py-16">
         <header className="flex items-start justify-between gap-4">
           <div className="flex flex-col gap-1">
-            <Link className="text-sm text-zinc-500 underline-offset-4 hover:underline" href="/dashboard">
-              ← Merchant workspace
-            </Link>
             <h1 className="text-2xl font-semibold tracking-tight">Inventory</h1>
           </div>
-          <LogoutButton />
         </header>
         <section className="flex flex-col items-center gap-3 rounded-lg border border-dashed border-zinc-300 px-6 py-16 text-center dark:border-zinc-700">
           <h2 className="text-lg font-medium">No store yet</h2>
@@ -114,17 +109,11 @@ export default async function InventoryPage({
     <main className="mx-auto flex w-full max-w-5xl flex-1 flex-col gap-8 px-6 py-16">
       <header className="flex flex-wrap items-start justify-between gap-4">
         <div className="flex flex-col gap-1">
-          <p className="text-sm">
-            <Link className="text-zinc-500 underline-offset-4 hover:underline" href="/dashboard">
-              ← Merchant workspace
-            </Link>
-          </p>
           <h1 className="text-2xl font-semibold tracking-tight">Inventory</h1>
           <p className="text-sm text-zinc-600 dark:text-zinc-400">
             Current stock for {selectedStore.name}. Every adjustment is an immutable movement.
           </p>
         </div>
-        <LogoutButton />
       </header>
 
       <form

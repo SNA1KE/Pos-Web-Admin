@@ -1,3 +1,4 @@
+import { cache } from "react";
 import { cookies } from "next/headers";
 
 import { resolveSession, type ResolvedSession } from "@/db/auth-store";
@@ -68,11 +69,13 @@ export async function principalFromToken(token: string | null | undefined): Prom
  * Resolves the current request's principal from the access-token cookie.
  * Returns null when unauthenticated; callers decide whether that is a 401 or a redirect.
  */
-export async function getCurrentPrincipal(): Promise<Principal | null> {
+// cache(): the dashboard layout and the page share one lookup per request instead of two
+// database round trips.
+export const getCurrentPrincipal = cache(async (): Promise<Principal | null> => {
   const store = await cookies();
   const token = store.get(ACCESS_TOKEN_COOKIE)?.value;
   return principalFromToken(token);
-}
+});
 
 /** Same as getCurrentPrincipal(), but throws instead of returning null. */
 export async function requirePrincipal(): Promise<Principal> {

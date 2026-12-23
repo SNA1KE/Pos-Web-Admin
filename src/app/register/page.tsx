@@ -1,6 +1,8 @@
 "use client";
 
 import Link from "next/link";
+
+import { AuthFrame } from "../auth-frame";
 import { useState } from "react";
 
 interface FieldErrors {
@@ -70,12 +72,12 @@ export default function RegisterPage() {
   }
 
   const inputClass =
-    "rounded-md border border-zinc-300 bg-transparent px-3 py-2 text-base font-normal outline-none focus:border-zinc-500 dark:border-zinc-700";
+    "rounded-xl border border-zinc-300 bg-white px-3 py-2.5 text-base font-normal outline-none focus:border-zinc-500 dark:border-zinc-700";
 
   if (sent) {
     return (
-      <main className="mx-auto flex w-full max-w-sm flex-1 flex-col justify-center gap-4 px-6 py-16">
-        <h1 className="text-2xl font-semibold tracking-tight">Request sent</h1>
+      <AuthFrame>
+        <h1 className="text-2xl font-bold tracking-tight">Request sent</h1>
         <p className="text-sm text-zinc-600 dark:text-zinc-400" role="status">
           Thank you. We will review your request and contact you. Once it is approved you can
           sign in with the email and password you chose.
@@ -83,14 +85,14 @@ export default function RegisterPage() {
         <Link className="text-sm font-medium underline" href="/login">
           Back to sign in
         </Link>
-      </main>
+      </AuthFrame>
     );
   }
 
   return (
-    <main className="mx-auto flex w-full max-w-sm flex-1 flex-col justify-center gap-6 px-6 py-16">
+    <AuthFrame>
       <div className="flex flex-col gap-1">
-        <h1 className="text-2xl font-semibold tracking-tight">Request a merchant account</h1>
+        <h1 className="text-2xl font-bold tracking-tight">Request a merchant account</h1>
         <p className="text-sm text-zinc-600 dark:text-zinc-400">
           Tell us about your business. We review every request and let you know when your
           account is ready.
@@ -201,7 +203,7 @@ export default function RegisterPage() {
         ) : null}
 
         <button
-          className="rounded-md bg-foreground px-4 py-2 text-background disabled:opacity-60"
+          className="rounded-xl bg-[#ef5b45] px-4 py-3 font-semibold text-white hover:bg-[#e04a34] disabled:opacity-60"
           type="submit"
           disabled={pending}
         >
@@ -211,10 +213,10 @@ export default function RegisterPage() {
 
       <p className="text-sm text-zinc-600 dark:text-zinc-400">
         Already have an account?{" "}
-        <Link className="font-medium underline" href="/login">
+        <Link className="font-medium text-[#ef5b45] hover:underline" href="/login">
           Sign in
         </Link>
       </p>
-    </main>
+    </AuthFrame>
   );
 }

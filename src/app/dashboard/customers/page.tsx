@@ -5,7 +5,6 @@ import { getCurrentPrincipal } from "@/auth/principal";
 import { canManageCustomers, listCustomers } from "@/customers/service";
 import { SessionInvalidError, withSession } from "@/db/client";
 
-import { LogoutButton } from "../logout-button";
 import { CustomerManager } from "./customer-manager";
 
 export const dynamic = "force-dynamic";
@@ -50,18 +49,9 @@ export default async function CustomersPage({
     <main className="mx-auto flex w-full max-w-7xl flex-1 flex-col gap-8 px-6 py-16">
       <header className="flex items-start justify-between gap-4">
         <div className="flex flex-col gap-1">
-          <p className="text-sm">
-            <Link
-              className="text-zinc-500 underline-offset-4 hover:underline"
-              href="/dashboard"
-            >
-              ← Merchant workspace
-            </Link>
-          </p>
           <h1 className="text-2xl font-semibold tracking-tight">Customers</h1>
           <p className="text-sm text-zinc-600 dark:text-zinc-400">{result.total} found</p>
-        </div>
-        <LogoutButton />
+        </div>
       </header>
 
       <form className="flex flex-wrap gap-2">
