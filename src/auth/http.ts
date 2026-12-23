@@ -44,7 +44,11 @@ export function isSameOrigin(request: Request): boolean {
   }
 
   try {
-    return new URL(origin).origin === new URL(request.url).origin;
+    // Behind a reverse proxy (CloudPanel nginx, Cloudflare) request.url carries the
+    // internal address, so compare against the host the browser actually addressed.
+    const host = request.headers.get("x-forwarded-host") ?? request.headers.get("host");
+    const sender = new URL(origin);
+    return host ? sender.host === host : sender.origin === new URL(request.url).origin;
   } catch {
     return false;
   }
