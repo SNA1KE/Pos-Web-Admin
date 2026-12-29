@@ -93,7 +93,7 @@ function DailySales({ days, currency }: { days: ReportGroup[]; currency: string 
               <td className="w-28 py-1 whitespace-nowrap">{day.label}</td>
               <td aria-hidden className="py-1">
                 <div
-                  className="h-4 rounded-r bg-[#257de0] dark:bg-[#338ced]"
+                  className="h-4 rounded-r bg-[#00c853]"
                   style={{ width: `${largest > 0 ? (Number(day.sales) / largest) * 100 : 0}%` }}
                 />
               </td>

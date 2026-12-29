@@ -203,7 +203,7 @@ export default function RegisterPage() {
         ) : null}
 
         <button
-          className="rounded-xl bg-[#ef5b45] px-4 py-3 font-semibold text-white hover:bg-[#e04a34] disabled:opacity-60"
+          className="rounded-xl bg-[#00c853] px-4 py-3 font-semibold text-black hover:bg-[#00a844] disabled:opacity-60"
           type="submit"
           disabled={pending}
         >
@@ -213,7 +213,7 @@ export default function RegisterPage() {
 
       <p className="text-sm text-zinc-600 dark:text-zinc-400">
         Already have an account?{" "}
-        <Link className="font-medium text-[#ef5b45] hover:underline" href="/login">
+        <Link className="font-medium text-[#00c853] hover:underline" href="/login">
           Sign in
         </Link>
       </p>

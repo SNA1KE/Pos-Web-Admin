@@ -15,16 +15,16 @@ export default async function DashboardLayout({ children }: LayoutProps<"/dashbo
   }));
 
   return (
-    <div className="flex min-h-screen w-full flex-col md:flex-row">
+    <div className="dark flex min-h-screen w-full flex-col bg-[#0a0a0a] text-zinc-100 md:flex-row">
       <KeepSignedIn />
-      <aside className="flex shrink-0 flex-col gap-4 bg-[#0b2a3c] px-4 py-4 text-white md:sticky md:top-0 md:h-screen md:w-60 md:gap-6 md:py-6">
+      <aside className="flex shrink-0 flex-col gap-4 border-zinc-800 bg-black px-4 py-4 text-white md:border-r md:sticky md:top-0 md:h-screen md:w-60 md:gap-6 md:py-6">
         <div className="flex items-center justify-between gap-2 px-3">
           <div className="flex items-center gap-2">
-            <span className="h-2.5 w-2.5 rounded-full bg-[#ef5b45]" />
+            <span className="h-2.5 w-2.5 rounded-full bg-[#00c853]" />
             <span className="text-lg font-bold tracking-tight">POS</span>
           </div>
           {principal ? (
-            <span className="rounded-full bg-[#2bb39a]/20 px-2 py-0.5 text-xs font-medium capitalize text-[#e3f6f0]">
+            <span className="rounded-full bg-[#00c853]/15 px-2 py-0.5 text-xs font-medium capitalize text-[#00c853]">
               {principal.role}
             </span>
           ) : null}

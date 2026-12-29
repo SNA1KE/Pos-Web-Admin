@@ -60,10 +60,10 @@ export default async function DashboardPage() {
         <dl className="grid gap-4 sm:grid-cols-3">
           {figures.map((figure) => (
             <div
-              className="flex flex-col gap-2 rounded-2xl bg-[#0b2a3c] p-5 text-white first:bg-[#ef5b45]"
+              className="flex flex-col gap-2 group rounded-2xl border border-zinc-800 bg-[#161616] p-5 text-white first:border-[#00c853] first:bg-[#00c853] first:text-black"
               key={figure.label}
             >
-              <dt className="text-sm text-white/75">{figure.label}</dt>
+              <dt className="text-sm text-zinc-400 group-first:text-black/70">{figure.label}</dt>
               <dd className="text-3xl font-bold tracking-tight">
                 <Link
                   className="underline-offset-4 hover:underline"
@@ -80,12 +80,12 @@ export default async function DashboardPage() {
       <nav aria-label="Workspace" className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
         {SECTIONS.filter((section) => manages || !section.managers).map((section) => (
           <Link
-            className="flex flex-col gap-1 rounded-lg border border-zinc-200 p-5 text-sm transition hover:-translate-y-0.5 hover:border-[#ef5b45] hover:shadow-md"
+            className="flex flex-col gap-1 rounded-2xl border border-zinc-800 bg-[#161616] p-5 text-sm transition hover:-translate-y-0.5 hover:border-[#00c853]"
             href={`/dashboard/${section.href}`}
             key={section.href}
           >
             <span className="text-base font-semibold">{section.title}</span>
-            <span className="text-zinc-500">{section.text}</span>
+            <span className="text-zinc-400">{section.text}</span>
           </Link>
         ))}
       </nav>

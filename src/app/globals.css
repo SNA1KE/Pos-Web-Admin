@@ -1,6 +1,6 @@
 @import "tailwindcss";
 
-/* Always light: the dashboard follows the till's navy / coral / mint look. */
+/* Dashboard and sign-in use the black-and-green brand look via the .dark class. */
 @custom-variant dark (&:where(.dark, .dark *));
 
 :root {
@@ -8,26 +8,26 @@
   --foreground: #0b2a3c;
 }
 
-/* Navy-tinted greys: every existing zinc-* class picks up the brand palette. */
+/* Neutral greys: every existing zinc-* class picks up the brand palette. */
 @theme inline {
   --color-background: var(--background);
   --color-foreground: var(--foreground);
   --font-sans: var(--font-geist-sans);
   --font-mono: var(--font-geist-mono);
-  --color-zinc-50: #f6f9fb;
-  --color-zinc-100: #edf2f5;
-  --color-zinc-200: #e1e9ee;
-  --color-zinc-300: #c9d6de;
-  --color-zinc-400: #93a7b5;
-  --color-zinc-500: #6b8191;
-  --color-zinc-600: #4f6575;
-  --color-zinc-700: #354b5a;
-  --color-zinc-800: #1d3546;
-  --color-zinc-900: #0b2a3c;
-  --color-zinc-950: #061a26;
-  --color-coral: #ef5b45;
-  --color-mint: #2bb39a;
-  --color-mint-soft: #e3f6f0;
+  --color-zinc-50: #f7f7f7;
+  --color-zinc-100: #ededed;
+  --color-zinc-200: #dcdcdc;
+  --color-zinc-300: #c2c2c2;
+  --color-zinc-400: #9e9e9e;
+  --color-zinc-500: #7a7a7a;
+  --color-zinc-600: #555555;
+  --color-zinc-700: #363636;
+  --color-zinc-800: #262626;
+  --color-zinc-900: #161616;
+  --color-zinc-950: #0d0d0d;
+  --color-coral: #00c853;
+  --color-mint: #00c853;
+  --color-mint-soft: #e3f8ec;
 }
 
 body {
@@ -56,18 +56,43 @@ main textarea {
 main input:focus-visible,
 main select:focus-visible,
 main textarea:focus-visible {
-  outline: 2px solid #ef5b45;
+  outline: 2px solid #00c853;
   outline-offset: 1px;
 }
 
-/* Primary (dark) buttons read as coral calls to action. */
+/* Primary (dark) buttons read as green calls to action. */
 main button.bg-zinc-900,
 main a.bg-zinc-900 {
-  background: #ef5b45;
-  color: #ffffff;
+  background: #00c853;
+  color: #000000;
   border-radius: 10px;
 }
 main button.bg-zinc-900:hover,
 main a.bg-zinc-900:hover {
-  background: #e04a34;
+  background: #00a844;
+}
+
+/* Dark brand areas: cards, inputs and white boxes turn into dark cards. */
+.dark main .rounded-lg.border,
+.dark main .rounded-md.border:where(table, section, form, ul, div:has(> table)),
+.dark main .bg-white:not(button, a) {
+  background: #161616;
+}
+.dark main .rounded-lg.border {
+  box-shadow: none;
+}
+.dark main input:not([type="checkbox"]):not([type="radio"]),
+.dark main select,
+.dark main textarea {
+  background: #0d0d0d;
+  color: #ededed;
+}
+.dark main button.bg-zinc-900,
+.dark main a.bg-zinc-900 {
+  background: #00c853;
+  color: #000000;
+}
+.dark main button.bg-zinc-900:hover,
+.dark main a.bg-zinc-900:hover {
+  background: #00a844;
 }
