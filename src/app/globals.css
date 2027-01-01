@@ -14,20 +14,31 @@
   --color-foreground: var(--foreground);
   --font-sans: var(--font-geist-sans);
   --font-mono: var(--font-geist-mono);
-  --color-zinc-50: #f7f7f7;
-  --color-zinc-100: #ededed;
-  --color-zinc-200: #dcdcdc;
-  --color-zinc-300: #c2c2c2;
-  --color-zinc-400: #9e9e9e;
-  --color-zinc-500: #7a7a7a;
-  --color-zinc-600: #555555;
-  --color-zinc-700: #363636;
-  --color-zinc-800: #262626;
-  --color-zinc-900: #161616;
-  --color-zinc-950: #0d0d0d;
+  --color-zinc-50: var(--zinc-50, #f7f7f7);
+  --color-zinc-100: var(--zinc-100, #ededed);
+  --color-zinc-200: var(--zinc-200, #dcdcdc);
+  --color-zinc-300: var(--zinc-300, #c2c2c2);
+  --color-zinc-400: var(--zinc-400, #9e9e9e);
+  --color-zinc-500: var(--zinc-500, #7a7a7a);
+  --color-zinc-600: var(--zinc-600, #555555);
+  --color-zinc-700: var(--zinc-700, #363636);
+  --color-zinc-800: var(--zinc-800, #262626);
+  --color-zinc-900: var(--zinc-900, #161616);
+  --color-zinc-950: var(--zinc-950, #0d0d0d);
   --color-coral: #00c853;
   --color-mint: #00c853;
   --color-mint-soft: #e3f8ec;
+  /* Company colours, set by the dashboard layout (src/company/colors.ts). */
+  --color-brand: var(--company-main);
+  --color-brand-ink: var(--company-main-text);
+  --color-on-brand: var(--company-on-main);
+  --color-page: var(--company-background);
+  --color-ink: var(--company-text);
+  --color-side: var(--company-side);
+  --color-card: var(--company-card);
+  --color-edge: var(--company-edge);
+  --color-bar: var(--company-bar);
+  --color-soft: var(--company-soft);
 }
 
 body {
@@ -95,4 +106,76 @@ main a.bg-zinc-900:hover {
 .dark main button.bg-zinc-900:hover,
 .dark main a.bg-zinc-900:hover {
   background: #00a844;
+}
+
+/*
+ * Company colours: the greys become mixes of the chosen background and text, so every
+ * zinc-* class follows. A light background drops .dark and uses the light classes, where
+ * low numbers sit near the background and high numbers near the text.
+ */
+.company {
+  --zinc-50: color-mix(in srgb, var(--company-text) 1%, var(--company-background));
+  --zinc-100: color-mix(in srgb, var(--company-text) 4%, var(--company-background));
+  --zinc-200: color-mix(in srgb, var(--company-text) 11%, var(--company-background));
+  --zinc-300: color-mix(in srgb, var(--company-text) 20%, var(--company-background));
+  --zinc-400: color-mix(in srgb, var(--company-text) 38%, var(--company-background));
+  --zinc-500: color-mix(in srgb, var(--company-text) 52%, var(--company-background));
+  --zinc-600: color-mix(in srgb, var(--company-text) 67%, var(--company-background));
+  --zinc-700: color-mix(in srgb, var(--company-text) 78%, var(--company-background));
+  --zinc-800: color-mix(in srgb, var(--company-text) 86%, var(--company-background));
+  --zinc-900: color-mix(in srgb, var(--company-text) 95%, var(--company-background));
+  --zinc-950: color-mix(in srgb, var(--company-text) 100%, var(--company-background));
+  --company-side: color-mix(in srgb, var(--company-text) 4%, var(--company-background));
+  --company-card: color-mix(in srgb, white 70%, var(--company-background));
+  --company-edge: var(--zinc-200);
+  --company-bar: var(--zinc-300);
+  --company-soft: var(--zinc-600);
+}
+.company.dark {
+  --zinc-50: color-mix(in srgb, var(--company-text) 100%, var(--company-background));
+  --zinc-100: color-mix(in srgb, var(--company-text) 92.7%, var(--company-background));
+  --zinc-200: color-mix(in srgb, var(--company-text) 85.7%, var(--company-background));
+  --zinc-300: color-mix(in srgb, var(--company-text) 75%, var(--company-background));
+  --zinc-400: color-mix(in srgb, var(--company-text) 60.4%, var(--company-background));
+  --zinc-500: color-mix(in srgb, var(--company-text) 45.7%, var(--company-background));
+  --zinc-600: color-mix(in srgb, var(--company-text) 30.6%, var(--company-background));
+  --zinc-700: color-mix(in srgb, var(--company-text) 18%, var(--company-background));
+  --zinc-800: color-mix(in srgb, var(--company-text) 11.4%, var(--company-background));
+  --zinc-900: color-mix(in srgb, var(--company-text) 4.9%, var(--company-background));
+  --zinc-950: color-mix(in srgb, var(--company-text) 1.2%, var(--company-background));
+  --company-side: color-mix(in srgb, black 60%, var(--company-background));
+  --company-card: var(--zinc-900);
+  --company-edge: var(--zinc-800);
+  --company-bar: var(--zinc-700);
+  --company-soft: var(--zinc-400);
+}
+.company main .rounded-lg.border,
+.company main .rounded-md.border:where(table, section, form, ul, div:has(> table)),
+.company main .bg-white:not(button, a) {
+  background: var(--company-card);
+}
+.company main input:not([type="checkbox"]):not([type="radio"]),
+.company main select,
+.company main textarea {
+  background: var(--company-card);
+  color: var(--company-text);
+}
+.company.dark main input:not([type="checkbox"]):not([type="radio"]),
+.company.dark main select,
+.company.dark main textarea {
+  background: var(--zinc-950);
+}
+.company main input:focus-visible,
+.company main select:focus-visible,
+.company main textarea:focus-visible {
+  outline-color: var(--company-main);
+}
+.company main button.bg-zinc-900,
+.company main a.bg-zinc-900 {
+  background: var(--company-main);
+  color: var(--company-on-main);
+}
+.company main button.bg-zinc-900:hover,
+.company main a.bg-zinc-900:hover {
+  background: color-mix(in srgb, black 15%, var(--company-main));
 }

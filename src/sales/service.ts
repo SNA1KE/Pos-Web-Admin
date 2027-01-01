@@ -2,6 +2,8 @@ import { and, asc, desc, eq, gte, inArray, isNull, lte, sql, type SQL } from "dr
 
 import { withDevice, withSession, type Db, type DeviceContext } from "@/db/client";
 import { appendOutboxEvent } from "@/db/outbox";
+import type { CompanyColors } from "@/company/colors";
+import { readCompanyColors } from "@/company/service";
 import { accrueCommission, recordTip } from "@/commissions/service";
 import {
   inventoryBalances,
@@ -186,6 +188,8 @@ export interface CheckoutConfigDto {
   storeName: string;
   settings: CheckoutSettingsDto | null;
   employees: EmployeeDto[];
+  /** null while the company uses the default look. */
+  colors: CompanyColors | null;
 }
 
 export interface SaleLineDto {
@@ -410,6 +414,7 @@ export async function getDeviceCheckoutConfig(tokenHash: string): Promise<Checko
       storeName: store.name,
       settings: await getSettings(db, context.tenantId, context.storeId),
       employees: await listEmployees(db),
+      colors: await readCompanyColors(db, context.tenantId),
     };
   });
 }

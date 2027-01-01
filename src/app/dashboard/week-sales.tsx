@@ -2,7 +2,7 @@ import Link from "next/link";
 
 import type { SalesReport } from "@/reports/sales-report";
 
-const CARD = "flex flex-col gap-5 rounded-2xl border border-zinc-800 bg-[#161616] p-5";
+const CARD = "flex flex-col gap-5 rounded-2xl border border-edge bg-card p-5";
 
 interface Props {
   report: SalesReport;
@@ -40,12 +40,12 @@ export function WeekSales({ report, days, format }: Props & { days: string[] }) 
     <section className={`${CARD} lg:col-span-2`}>
       <header className="flex items-baseline justify-between gap-3">
         <h2 className="font-semibold">
-          Sales this week{currency ? <span className="text-zinc-400">, {currency}</span> : null}
+          Sales this week{currency ? <span className="text-soft">, {currency}</span> : null}
         </h2>
-        <span className="text-xs text-zinc-400">Last 7 days · All stores</span>
+        <span className="text-xs text-soft">Last 7 days · All stores</span>
       </header>
       {best < 0 ? (
-        <p className="flex min-h-64 flex-1 items-center justify-center text-sm text-zinc-400">
+        <p className="flex min-h-64 flex-1 items-center justify-center text-sm text-soft">
           No sales in the last 7 days.
         </p>
       ) : (
@@ -59,7 +59,7 @@ export function WeekSales({ report, days, format }: Props & { days: string[] }) 
                   className="group relative flex flex-1 flex-col gap-3 rounded-lg"
                   href={`/dashboard/reports?from=${bar.date}&to=${bar.date}`}
                 >
-                  <span className="pointer-events-none absolute left-1/2 top-0 z-10 hidden -translate-x-1/2 whitespace-nowrap rounded-lg border border-zinc-700 bg-black px-3 py-2 text-center text-xs text-zinc-100 group-hover:block group-focus-visible:block">
+                  <span className="pointer-events-none absolute left-1/2 top-0 z-10 hidden -translate-x-1/2 whitespace-nowrap rounded-lg border border-edge bg-side px-3 py-2 text-center text-xs text-ink group-hover:block group-focus-visible:block">
                     {bar.full}
                     <br />
                     <strong>{text}</strong>
@@ -67,12 +67,12 @@ export function WeekSales({ report, days, format }: Props & { days: string[] }) 
                   <span className="flex flex-1 flex-col justify-end">
                     <span
                       className={`block rounded-md transition-colors ${
-                        index === best ? "bg-[#00c853]" : "bg-zinc-700 group-hover:bg-zinc-600"
+                        index === best ? "bg-brand" : "bg-bar group-hover:bg-soft"
                       }`}
                       style={{ height: `max(4px, ${(Number(bar.sales) / largest) * 100}%)` }}
                     />
                   </span>
-                  <span className="text-center text-xs text-zinc-400">{bar.name}</span>
+                  <span className="text-center text-xs text-soft">{bar.name}</span>
                 </Link>
               </li>
             );
@@ -91,16 +91,16 @@ export function TopProducts({ report, format }: Props) {
     <section className={CARD}>
       <h2 className="font-semibold">Top products</h2>
       {top.length === 0 ? (
-        <p className="flex flex-1 items-center justify-center text-sm text-zinc-400">
+        <p className="flex flex-1 items-center justify-center text-sm text-soft">
           Your best sellers will show here.
         </p>
       ) : (
-        <ol className="flex flex-col divide-y divide-zinc-800">
+        <ol className="flex flex-col divide-y divide-edge">
           {top.map((row) => (
             <li className="flex items-center justify-between gap-3 py-3 first:pt-0" key={row.sku}>
               <span className="min-w-0">
                 <span className="block truncate text-sm font-medium">{row.name}</span>
-                <span className="text-xs text-zinc-400">{row.quantity} sold</span>
+                <span className="text-xs text-soft">{row.quantity} sold</span>
               </span>
               <span className="text-sm font-semibold tabular-nums">{format(row.sales)}</span>
             </li>
@@ -108,7 +108,7 @@ export function TopProducts({ report, format }: Props) {
         </ol>
       )}
       <Link
-        className="mt-auto text-sm font-medium text-[#00c853] underline-offset-4 hover:underline"
+        className="mt-auto text-sm font-medium text-brand-ink underline-offset-4 hover:underline"
         href="/dashboard/reports"
       >
         See all reports

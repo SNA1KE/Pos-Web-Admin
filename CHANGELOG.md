@@ -2,6 +2,14 @@
 
 One entry per version, newest first. Each version has a branch with the same name (`app-1.4`, `app-1.3`, ...) here and in the till app repository.
 
+## 1.5 (1 January 2027): each company picks its own colours
+- New Colours page for the owner: main, background and text colour, with a live preview. The whole dashboard follows them, for everyone in that company.
+- Black and green stays the default, and one button goes back to it.
+- Any colours can be saved. Hard-to-read ones show a warning, and the way back always stays readable.
+- The till app receives the company's colours with its settings.
+- Database: run migration `0025_company_colours` before deploying this version.
+- Not on the live site yet.
+
 ## 1.4 (1 January 2027): full-width black-and-green dashboard
 Black and green is now the default look.
 - The dashboard fills the whole screen. Pages no longer sit in a narrow column in the middle.

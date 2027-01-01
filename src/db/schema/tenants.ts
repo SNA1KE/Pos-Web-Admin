@@ -22,6 +22,9 @@ export const tenants = pgTable("tenants", {
   contactName: text("contact_name"),
   contactPhone: text("contact_phone"),
   signupNote: text("signup_note"),
+  colorMain: text("color_main"),
+  colorBackground: text("color_background"),
+  colorText: text("color_text"),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
 });

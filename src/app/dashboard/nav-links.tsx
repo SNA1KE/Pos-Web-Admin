@@ -23,8 +23,8 @@ export function NavLinks({ items }: { items: Array<{ href: string; title: string
           aria-current={href === current ? "page" : undefined}
           className={`flex items-center gap-3 whitespace-nowrap rounded-xl px-3 py-2 text-sm font-medium transition-colors ${
             href === current
-              ? "bg-[#00c853] font-semibold text-black"
-              : "text-zinc-300 hover:bg-white/5 hover:text-white"
+              ? "bg-brand font-semibold text-on-brand"
+              : "text-soft hover:bg-card hover:text-ink"
           }`}
           href={href ? `/dashboard/${href}` : "/dashboard"}
           key={href}
