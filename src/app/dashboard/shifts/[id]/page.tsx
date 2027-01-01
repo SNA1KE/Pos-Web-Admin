@@ -58,7 +58,7 @@ export default async function ShiftDetailPage({
   const canClose = shift.status === "open";
 
   return (
-    <main className="mx-auto flex w-full max-w-4xl flex-1 flex-col gap-8 px-6 py-16">
+    <main className="flex w-full flex-1 flex-col gap-8 px-6 py-10 md:px-8">
       <header className="flex flex-wrap items-start justify-between gap-4">
         <div className="flex flex-col gap-1">
           <p className="text-sm">
@@ -82,7 +82,7 @@ export default async function ShiftDetailPage({
               {shift.status}
             </span>
           </p>
-        </div>
+        </div>
       </header>
 
       <section className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">

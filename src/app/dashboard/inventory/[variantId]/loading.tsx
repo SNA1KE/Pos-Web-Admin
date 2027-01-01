@@ -2,7 +2,7 @@ export default function InventoryVariantLoading() {
   return (
     <main
       aria-busy="true"
-      className="mx-auto flex w-full max-w-5xl flex-1 flex-col gap-8 px-6 py-16"
+      className="flex w-full flex-1 flex-col gap-8 px-6 py-10 md:px-8"
     >
       <div className="flex flex-col gap-2">
         <div className="h-4 w-32 animate-pulse rounded bg-zinc-200 dark:bg-zinc-800" />

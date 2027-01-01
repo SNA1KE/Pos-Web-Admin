@@ -25,7 +25,7 @@ export default async function EmployeesPage() {
 
   if (!isEmployeeManager(principal.role)) {
     return (
-      <main className="mx-auto flex w-full max-w-3xl flex-1 flex-col gap-8 px-6 py-16">
+      <main className="flex w-full flex-1 flex-col gap-8 px-6 py-10 md:px-8">
         <header className="flex items-start justify-between gap-4">
           <div className="flex flex-col gap-1">
             <h1 className="text-2xl font-semibold tracking-tight">Employees</h1>
@@ -56,7 +56,7 @@ export default async function EmployeesPage() {
   }
 
   return (
-    <main className="mx-auto flex w-full max-w-4xl flex-1 flex-col gap-8 px-6 py-16">
+    <main className="flex w-full flex-1 flex-col gap-8 px-6 py-10 md:px-8">
       <header className="flex items-start justify-between gap-4">
         <div className="flex flex-col gap-1">
           <h1 className="text-2xl font-semibold tracking-tight">Employees</h1>

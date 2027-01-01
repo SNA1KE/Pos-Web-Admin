@@ -101,7 +101,7 @@ export default async function InventoryVariantPage({ params, searchParams }: Pag
   }
 
   return (
-    <main className="mx-auto flex w-full max-w-5xl flex-1 flex-col gap-8 px-6 py-16">
+    <main className="flex w-full flex-1 flex-col gap-8 px-6 py-10 md:px-8">
       <header className="flex flex-wrap items-start justify-between gap-4">
         <div className="flex flex-col gap-1">
           <p className="text-sm">

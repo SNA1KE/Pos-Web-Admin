@@ -46,12 +46,12 @@ export default async function CustomersPage({
   });
 
   return (
-    <main className="mx-auto flex w-full max-w-7xl flex-1 flex-col gap-8 px-6 py-16">
+    <main className="flex w-full flex-1 flex-col gap-8 px-6 py-10 md:px-8">
       <header className="flex items-start justify-between gap-4">
         <div className="flex flex-col gap-1">
           <h1 className="text-2xl font-semibold tracking-tight">Customers</h1>
           <p className="text-sm text-zinc-600 dark:text-zinc-400">{result.total} found</p>
-        </div>
+        </div>
       </header>
 
       <form className="flex flex-wrap gap-2">

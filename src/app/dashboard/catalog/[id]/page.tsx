@@ -36,7 +36,7 @@ export default async function ProductPage({ params }: { params: Promise<{ id: st
   const activeVariants = product.variants.filter((variant) => variant.archivedAt === null);
 
   return (
-    <main className="mx-auto flex w-full max-w-3xl flex-1 flex-col gap-8 px-6 py-16">
+    <main className="flex w-full max-w-4xl flex-1 flex-col gap-8 px-6 py-10 md:px-8">
       <header className="flex flex-col gap-1">
         <p className="text-sm">
           <Link className="text-zinc-500 underline-offset-4 hover:underline" href="/dashboard/catalog">

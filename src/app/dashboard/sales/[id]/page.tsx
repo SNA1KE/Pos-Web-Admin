@@ -58,7 +58,7 @@ export default async function SaleDetailPage({
   const money = (value: string) => formatMoney(value, sale.currencyScale, sale.currencyCode);
 
   return (
-    <main className="mx-auto flex w-full max-w-5xl flex-1 flex-col gap-8 px-6 py-16">
+    <main className="flex w-full flex-1 flex-col gap-8 px-6 py-10 md:px-8">
       <header className="flex flex-wrap items-start justify-between gap-4">
         <div className="flex flex-col gap-1">
           <p className="text-sm">
@@ -70,7 +70,7 @@ export default async function SaleDetailPage({
           <p className="text-sm text-zinc-600 dark:text-zinc-400">
             {new Date(sale.serverCreatedAt).toLocaleString()} · {sale.storeName}
           </p>
-        </div>
+        </div>
       </header>
 
       <section className="grid gap-4 rounded-lg border border-zinc-200 p-5 text-sm dark:border-zinc-800 sm:grid-cols-2 lg:grid-cols-4">
